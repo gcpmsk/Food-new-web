@@ -23,6 +23,7 @@ async function renderHeader() {
       <nav class="sg-nav">
         <a href="/">Home</a>
         <a href="/#products">Products</a>
+        <button class="keep khata-link" id="khataBtn">My Khata</button>
         <a href="/pages/track.html">Track Order</a>
         <a href="/#contact-us">Contact</a>
         <a href="/pages/about.html">About</a>
@@ -38,6 +39,7 @@ async function renderHeader() {
     </div>
   `;
 
+  document.getElementById('khataBtn').onclick = openKhata;
   document.getElementById('cartBtn').onclick = () => (window.SGPickup ? SGPickup.openCart() : openCartDrawer());
   if (customer) {
     document.getElementById('profileBtn').onclick = openProfileMenu;
@@ -705,3 +707,112 @@ document.addEventListener('sg:auth-changed', async () => {
   await loadMyLoves();
   await renderProducts();
 });
+
+// Khata uses a separate, memory-only Supabase session, never the storefront's local profile as authorization.
+let khataSession;
+function clearKhata() {
+  document.querySelector('dialog.khata')?.close();
+  if (!khataSession) return;
+  clearTimeout(khataSession.timer);
+  khataSession.client.auth.signOut({ scope: 'local' }).catch(() => {});
+  khataSession = null;
+}
+document.addEventListener('sg:auth-changed', clearKhata);
+window.addEventListener('storage', e => { if (!e.key || e.key === 'sg_customer') clearKhata(); });
+
+function openKhata() {
+  const customer = SG.getCustomer();
+  if (!customer) return openLoginModal();
+  const phone = '+91' + String(customer.phone).slice(-10);
+  if (!/^\+91\d{10}$/.test(phone)) return SG.toast('Mobile number check karein', 'error');
+  if (khataSession && khataSession.phone !== phone) clearKhata();
+  const dialog = document.createElement('dialog');
+  dialog.className = 'khata';
+  dialog.setAttribute('aria-label', 'My Khata');
+  dialog.innerHTML = `<header><h3>My Khata</h3><button aria-label="Close">&times;</button></header><section></section>`;
+  document.body.append(dialog);
+  dialog.querySelector('button').onclick = () => dialog.close();
+  dialog.onclose = () => dialog.remove();
+  dialog.showModal();
+  const body = dialog.querySelector('section');
+  const client = khataSession?.client || supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey, {
+    auth: { storageKey: 'sg-khata', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+  });
+  if (khataSession) return load();
+  body.innerHTML = `<form><p>Apna hisaab dekhne ke liye mobile number ******${phone.slice(-4)} verify karein.</p>
+    <input hidden aria-label="SMS OTP" placeholder="SMS OTP" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{4,10}">
+    <button class="sg-btn sg-btn-primary">OTP bhejein</button><small role="status"></small></form>`;
+  const form = body.querySelector('form');
+  const input = form.querySelector('input');
+  const button = form.querySelector('button');
+  const note = form.querySelector('small');
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (button.disabled) return;
+    button.disabled = true;
+    note.textContent = 'Ek minute…';
+    try {
+      if (input.hidden) {
+        const { error } = await client.auth.signInWithOtp({ phone });
+        if (error) throw error;
+        input.hidden = false;
+        input.required = true;
+        input.focus();
+        button.textContent = 'Verify & open';
+        note.textContent = 'SMS mein aaya OTP daalein.';
+      } else {
+        const { data, error } = await client.auth.verifyOtp({ phone, token: input.value, type: 'sms' });
+        if (error || !data.session) throw error;
+        if (!dialog.open) return;
+        khataSession = { phone, client, timer: setTimeout(clearKhata, 600000) };
+        await load();
+      }
+    } catch {
+      note.textContent = input.hidden ? 'OTP nahi gaya. Thodi der baad try karein ya store se sampark karein.' : 'OTP check karein. Naye OTP ke liye My Khata dobara kholein.';
+    } finally { button.disabled = false; }
+  };
+
+  async function load() {
+    body.textContent = 'Khata load ho raha hai…';
+    const rows = [];
+    try {
+      while (dialog.open) {
+        const { data, error } = await client.rpc('satyam_my_khata').order('created_at', {ascending:false})
+          .order('order_number').range(rows.length, rows.length + 199);
+        if (error) throw error;
+        rows.push(...data);
+        if (data.length < 200) break;
+      }
+      if (dialog.open) renderKhata(body, rows);
+    } catch {
+      body.innerHTML = '<p>Khata load nahi hua.</p><button class="sg-btn sg-btn-primary">Retry</button>';
+      body.querySelector('button').onclick = load;
+    }
+  }
+}
+
+function renderKhata(body, rows) {
+  if (!rows.length) { body.textContent = 'Abhi koi order nahi hai.'; return; }
+  const money = paise => '₹' + (paise / 100).toLocaleString('en-IN', {maximumFractionDigits:2});
+  let total = 0, paid = 0;
+  const bills = rows.map(row => {
+    const amount = Math.round(Number(row.total) * 100);
+    const received = Math.round(Number(row.paid) * 100);
+    if (!row.excluded) { total += amount; paid += received; }
+    return { ...row, amount, received, balance: amount - received };
+  });
+  body.innerHTML = `<div class="khata-summary"><div>Kul order<strong>${money(total)}</strong></div>
+    <div>Jama<strong>${money(paid)}</strong></div><div>Baaki<strong>${money(total-paid)}</strong></div></div>
+    <small>Baaki mein pending COD bhi hai. Cancelled, rejected aur refunded orders total mein nahi hain.</small>
+    <select aria-label="Payment filter"><option value="all">Sabhi orders</option><option value="due">Baaki</option><option value="paid">Paid</option></select><div class="khata-list"></div>`;
+  const filter = body.querySelector('select');
+  filter.onchange = () => {
+    const shown = bills.filter(b => filter.value === 'all' || (!b.excluded && (b.balance > 0 ? 'due' : 'paid') === filter.value));
+    body.querySelector('.khata-list').innerHTML = shown.map(b => `<article>
+      <a href="/pages/track.html?o=${encodeURIComponent(b.order_number)}">${escapeHtml(b.order_number)}</a> · ${new Date(b.created_at).toLocaleDateString('en-IN')}
+      <small>${escapeHtml(b.status || '')}${b.bags ? ` · ${Number(b.bags)} bori` : ''}${b.pickup_no ? ` · Pickup #${Number(b.pickup_no)}` : ''}</small>
+      Bill ${money(b.amount)} · ${b.excluded ? 'Total se bahar' : `Jama ${money(b.received)} · <b>${b.balance ? 'Baaki ' + money(b.balance) : 'Paid'}</b>`}
+    </article>`).join('') || '<small>Is filter mein koi order nahi hai.</small>';
+  };
+  filter.onchange();
+}

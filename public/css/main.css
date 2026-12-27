@@ -750,3 +750,28 @@ body.fest-diwali, body.fest-holi, body.fest-christmas,
 body.fest-eid, body.fest-tiranga, body.fest-newyear, body.fest-rakhi {
   /* Banner pushes content naturally since it's first child */
 }
+
+.sg-nav .khata-link {color:#116044;background:#e6f7ee;font-weight:700;white-space:nowrap}
+@media(max-width:950px){
+  .sg-header-inner {flex-wrap:wrap;gap:6px;padding:8px 12px}
+  .sg-nav {flex-wrap:wrap;justify-content:flex-end}
+  .sg-nav a {display:none}
+  .sg-nav button {padding:8px;font-size:13px}
+  #profileBtn {max-width:105px;overflow:hidden}
+}
+@media(max-width:540px){.sg-logo:has(img) .name {display:none}.sg-logo img {max-width:65px;object-fit:contain}}
+.khata {margin:auto;border:0;border-radius:22px;width:min(94vw,490px);max-height:85dvh;color:#172c29;background:#f6f8f6;padding:0;box-shadow:0 24px 80px #10281938}
+.khata::backdrop {background:#0d201ec2;backdrop-filter:blur(4px)}
+.khata header {position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;background:#104c3c;color:white;padding:14px 20px}
+.khata header button {color:white;font-size:24px;width:36px;height:36px;background:#ffffff20;border-radius:50%}
+.khata section {padding:16px;font-size:14px;line-height:1.5}
+.khata form {display:grid;gap:14px}
+.khata input {padding:12px;border:1px solid #b5cfc2;font:inherit;border-radius:12px;width:100%}
+.khata small {display:block;color:#52665b;margin:5px 0}
+.khata-summary {display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;padding:16px;background:linear-gradient(115deg,#104c3c,#217860);border-radius:16px;color:white;margin-bottom:14px}
+.khata-summary strong {display:block;font-size:17px;overflow-wrap:anywhere}
+.khata-summary div:last-child {color:#ffdb94}
+.khata article {background:white;border:1px solid #dae7e1;border-radius:14px;margin-top:10px;padding:13px;overflow-wrap:anywhere}
+.khata article b {color:#12654b}
+.khata article a {color:#9a4012;text-decoration:underline}
+.khata select {font:inherit;padding:7px;border-radius:9px;border:1px solid #cddbd5;background:white}

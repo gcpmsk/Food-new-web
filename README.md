@@ -4,6 +4,14 @@
 
 ---
 
+## Satyam Web — My Khata
+
+- Use the Supabase PostgreSQL project matching `public/js/config.js` (not older sample URLs below). Back up first. On an existing pickup-enabled database run only `supabase/satyam_web.sql` in SQL Editor. For a new database, first install `schema.sql` and `pickup_update.sql`.
+- In Authentication → Providers → Phone, enable phone login, SMS provider and OTP signup. SMS charges may apply. My Khata needs a separate verified Indian mobile number matching the order; the verification session stays in memory for ten minutes. Existing Phone.email storefront login does not create a Supabase Auth session.
+- My Khata shows order totals, recorded payments and balances including open COD orders, excluding rejected, cancelled and refunded bills. Delivery alone does not mark an invoice paid. Reconcile old orders before relying on totals. Refunds require separate reconciliation.
+- After collecting money, the database owner can run `select satyam_web.record_payment('SG-1234567890', 500.00, 'R-001');` in SQL Editor. Replace the order number, rupees received and unique receipt number. Check `select * from satyam_web.receipts order by received_at desc;`. Receipts prevent deletion of linked orders.
+- **Before production:** the legacy schema grants broad public read/write access to orders. This migration restricts the new receipt table and statement function but does not fix legacy permissions. Move order writes, admin and shared pickup queries behind trusted authorization and restrict orders RLS before using real financial data.
+
 ## 🚀 Live URLs
 
 - **Website**: Run locally with `npm run dev` → http://localhost:3000

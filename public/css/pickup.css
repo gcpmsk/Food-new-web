@@ -281,3 +281,39 @@
 .pk-add .pk-addn { display: inline-block; min-width: 1ch; font-weight: 900; }
 .pk-addn.tick { animation: pkTick .3s ease; }
 @keyframes pkTick { 40% { transform: scale(1.5); } }
+
+/* The road moves while the truck enters, then the suspension settles. */
+.pk-fields {
+  position:absolute; inset:48px 0 9px; border-radius:14px; overflow:hidden;
+  background:radial-gradient(circle at 84% 24%,#ffce67 0 13px, transparent 14px),linear-gradient(#dff3ff,#fff6d8);
+}
+.pk-fields::before {
+  content:''; position:absolute; inset:0 -180px 0 0;
+  background:radial-gradient(ellipse at 50% 118%,#accc92 0 36%,transparent 37%) 0 0/90px 100%,
+    radial-gradient(ellipse at 50% 108%,#c5deda 0 46%,transparent 47%) 0 0/180px 100%;
+}
+.pk-truck.driving .pk-fields::before { animation:pkLandscape 1.4s linear infinite }
+@keyframes pkLandscape { to { transform:translateX(-180px) } }
+.pk-body.loaded .pk-bed,.pk-body.loaded .pk-cab { animation:pkSettle .56s var(--land) ease-out }
+@keyframes pkSettle { 26% {transform:translateY(4px) rotate(-.5deg)} 56% {transform:translateY(-2px)} 80% {transform:translateY(1px)} }
+.pk-truck.leave .pk-body { animation:none; }
+.pk-qty { container-type:inline-size; background:linear-gradient(150deg,#fffbef,white); box-shadow:0 4px 14px #92400e0b }
+.pk-qty-top,.pk-preview {flex-wrap:wrap}
+.pk-preview { display:flex; justify-content:space-between; align-items:center; color:#475569; font-size:11px; gap:2px }
+.pk-preview b {color:#166534}
+.pk-preview button {color:#9a3412; padding:5px 2px; font-size:11px; text-decoration:underline}
+.pk-stepper {height:44px; border-color:#ffd2a5}
+.pk-stepper:focus-within {outline:2px solid #f97316}
+.pk-qty button:disabled {opacity:.45; cursor:not-allowed}
+.pk-qty button {touch-action:manipulation}
+.pk-chips button {min-height:36px; border-radius:10px}
+.pk-qty-sum {padding:7px 2px; border-radius:9px; background:#fff0d9; font-size:13px; font-weight:700; color:#833509}
+@container (max-width:150px) {
+  .pk-chips {grid-template-columns:repeat(2,1fr)}
+  .pk-stepper button {width:30px}
+  .pk-qty-in {font-size:16px;padding:0}
+}
+@media(max-width:540px) { .sg-card .pk-qty + .actions {flex-direction:column} }
+@media(prefers-reduced-motion:reduce) {
+  .pk-truck *, .pk-fields::before, .pk-mini, .pk-mini *, .pk-addn.tick, .pk-incart {animation:none!important;transition:none!important}
+}

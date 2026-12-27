@@ -115,8 +115,8 @@
     const n = t.bags.length, full = n >= cap;
     const pct = Math.min(100, Math.round(n / cap * 100));
     const isNew = !st.nos.includes(t.no);
-    const mineBefore = st.mineBefore[t.no] || 0;
-    let mi = 0, cells = '';
+    const firstMine = t.bags.findIndex(b => b.mine);
+    let cells = '';
     // mine ordinal offset of this truck (to stagger drop animations)
     const mineIdxStart = o.mineIdx[t.no] || 0;
     const first = !st.rendered;
@@ -128,8 +128,12 @@
       const sameArea = !b.mine && o.myArea && Number(b.area_id) === Number(o.myArea);
       let cls = 'pk-sack ' + (b.mine ? 'mine' : 'old') + (sameArea ? ' area' : ''), d = '';
       if (b.mine) {
-        const ord = mineIdxStart + (t.bags.slice(0, i).filter(x => x.mine).length);
-        if (ord >= st.mine) { cls += ' drop'; d = `--d:${Math.min(1.4, (ord - st.mine) * 0.05).toFixed(2)}s;`; }
+        const ord = mineIdxStart + i - firstMine;
+        if (ord >= st.mine) {
+          const delay = (isNew ? .68 : 0) + 1.15 * (ord - st.mine) / Math.max(24, o.added);
+          cls += ' drop';
+          d = `--d:${delay.toFixed(2)}s;`;
+        }
       } else if (first || isNew) { cls += ' pop'; d = `--d:${Math.min(.7, i * 0.012).toFixed(2)}s;`; }
       const tip = b.mine ? `Aapka ${b.k.name}` : (o.admin ? `${b.k.name}${b.shop_name ? ' - ' + b.shop_name : ''}${b.area_name ? ' (' + b.area_name + ')' : ''}` : `${b.k.name} (${sameArea ? 'aapke area ka' : 'dusre dukaandaar ka'})`);
       cells += `<b class="${cls}" style="--c:${b.k.color};${d}" title="${esc(tip)}"><i>${esc(b.k.label)}</i></b>`;
@@ -141,6 +145,7 @@
       <div class="pk-head"><span class="pk-no">Pickup #${t.no}</span>
         <span class="pk-cnt"><b>${n}</b> / ${cap} bori</span>${tag}</div>
       <div class="pk-bar"><span data-w="${pct}" style="width:${prevW}%"></span></div>
+      <div class="pk-fields" aria-hidden="true"></div>
       <div class="pk-body">
         <div class="pk-bed"><div class="pk-grid" style="grid-template-columns:repeat(${cols},1fr);--cols:${cols}">${cells}</div></div>
         <div class="pk-cab">${CAB_SVG}<i class="pk-smoke"></i></div>
@@ -175,21 +180,29 @@
     const mineIdx = {}; let acc = 0;
     trucks.forEach(t => { mineIdx[t.no] = acc; acc += t.bags.filter(b => b.mine).length; });
     const totalMine = acc;
-    const oo = Object.assign({}, o, { mineIdx });
+    const oo = Object.assign({}, o, { mineIdx, added: totalMine - st.mine });
     // keep any 'leaving' trucks out of the way
     el.innerHTML = trucks.map(t => truckHTML(t, o.cap, st, oo)).join('');
     const newTruck = st.rendered && trucks.some(t => !st.nos.includes(t.no));
     const added = Math.max(0, totalMine - st.mine);
     requestAnimationFrame(() => requestAnimationFrame(() => el.querySelectorAll('.pk-bar > span').forEach(s => s.style.width = s.dataset.w + '%')));
     setTimeout(() => el.querySelectorAll('.pk-truck.driving').forEach(x => x.classList.remove('driving')), 1150);
-    if (added) setTimeout(() => el.querySelectorAll('.pk-body').forEach(b => { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }), 800);
+    el.querySelectorAll('.pk-body').forEach(body => {
+      const drops = body.querySelectorAll('.pk-sack.drop');
+      if (!drops.length) return;
+      let delay = 0;
+      drops.forEach(b => delay = Math.max(delay, parseFloat(b.style.getPropertyValue('--d'))));
+      body.style.setProperty('--land', `${delay + .46}s`);
+      body.classList.add('loaded');
+    });
     trucks.forEach(t => st.pct[t.no] = Math.min(100, Math.round(t.bags.length / o.cap * 100)));
     st.nos = trucks.map(t => t.no); st.mine = totalMine; st.rendered = true;
     return { newTruck, added };
   }
   function driveAway(el) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve();
     return new Promise(res => {
-      el.querySelectorAll('.pk-truck').forEach((t, i) => setTimeout(() => { t.classList.add('driving', 'leave'); }, i * 250));
+      el.querySelectorAll('.pk-truck').forEach((t, i) => setTimeout(() => { t.classList.remove('enter'); t.classList.add('driving', 'leave'); }, i * 250));
       setTimeout(res, 1900 + el.querySelectorAll('.pk-truck').length * 250);
     });
   }
@@ -251,7 +264,7 @@
     const mine = cartBags();
     const trucks = buildTrucks(ctx.existing, mine, ctx.cap);
     const { shown } = pickDisplay(trucks, ctx.cap, mine.length > 0);
-    const t = shown[0];
+    const t = shown[shown.length - 1];
     const pct = Math.min(100, Math.round(t.bags.length / ctx.cap * 100));
     const myHere = t.bags.filter(b => b.mine).length;
     const created = !el;
@@ -260,8 +273,12 @@
       el.onclick = () => openCart();
       document.body.appendChild(el);
     }
+    // Continue from the last load instead of restarting on each poll.
+    const previous = el.dataset.truck === String(t.no) ? Number(el.dataset.pct) : 0;
+    el.dataset.truck = t.no;
+    el.dataset.pct = pct;
     el.innerHTML = `<div class="pk-mini-top"><span>🚚 <b>Pickup #${t.no}</b> · ${esc(ctx.area.name)} · <b>${t.bags.length}/${ctx.cap}</b>${myHere ? ` <small>(aapke ${myHere})</small>` : ''}</span><span class="go">${mine.length ? 'Order ▸' : 'Dekho ▸'}</span></div>
-      <div class="pk-mini-road"><div class="pk-mini-fill" data-w="${pct}"></div><div class="pk-mini-truck" data-w="${pct}">${MINI_SVG}</div></div>`;
+      <div class="pk-mini-road"><div class="pk-mini-fill" style="width:${previous}%"></div><div class="pk-mini-truck" style="left:calc((100% - 38px) * ${previous / 100})">${MINI_SVG}</div></div>`;
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const f = el.querySelector('.pk-mini-fill'), tr = el.querySelector('.pk-mini-truck');
       f.style.width = pct + '%'; tr.style.left = `calc((100% - 38px) * ${pct / 100})`;
@@ -309,6 +326,7 @@
 
   // ---------- fly animation (add to cart) ----------
   function fly(fromEl, product, count) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const n = Math.min(6, Math.max(1, Number(count) || 1));
     for (let i = 0; i < n; i++) setTimeout(() => flyOne(fromEl, product), i * 110);
   }
@@ -321,6 +339,10 @@
       const target = (isShop && document.querySelector('.pk-mini-truck')) || document.getElementById('cartBtn');
       if (!target) return;
       const t = target.getBoundingClientRect();
+      if (target.matches('.pk-mini-truck')) {
+        const road = target.parentElement.getBoundingClientRect();
+        t.x = road.left + (road.width - t.width) * Number(target.closest('.pk-mini').dataset.pct) / 100;
+      }
       const f = document.createElement('div');
       f.className = 'pk-fly' + (isShop ? '' : ' box');
       f.style.setProperty('--c', k.color);
@@ -550,14 +572,15 @@
   function shopActionsHTML(p) {
     const inCart = (SG.getCart().find(i => i.id === p.id) || {}).qty || 0;
     return `<div class="pk-qty" data-price="${Number(p.price) || 0}">
-      <div class="pk-qty-top"><span class="pk-qty-lbl">Kitni bori?</span><span class="pk-incart" ${inCart ? '' : 'hidden'}>🛒 Cart me: <b>${inCart}</b></span></div>
+      <div class="pk-qty-top"><span class="pk-qty-lbl">Kitni bori?</span><span class="pk-incart" ${inCart ? '' : 'hidden'}>🛒 Cart: <b>${inCart}</b></span></div>
       <div class="pk-stepper">
-        <button type="button" data-action="q-dec" aria-label="Kam karein">−</button>
+        <button type="button" disabled data-action="q-dec" aria-label="Kam karein">−</button>
         <input class="pk-qty-in" type="number" inputmode="numeric" min="1" max="5000" value="1" aria-label="Quantity">
         <button type="button" data-action="q-inc" aria-label="Zyada karein">+</button>
       </div>
       <div class="pk-chips">${[5, 10, 20, 50].map(n => `<button type="button" data-action="q-chip" data-n="${n}">+${n}</button>`).join('')}</div>
-      <div class="pk-qty-sum">1 bori · ${SG.money(p.price)}</div>
+      <div class="pk-qty-sum" aria-live="polite">1 bori · ${SG.money(p.price)}</div>
+      <div class="pk-preview"><span>Add ke baad: <b>${Number(inCart)+1}</b></span><button type="button" data-action="q-reset">Reset</button></div>
     </div>
     <div class="actions">
       <button class="sg-btn sg-btn-primary pk-add" data-action="add">ADD <span class="pk-addn">1</span> BORI</button>
@@ -568,18 +591,24 @@
     const box = card && card.querySelector('.pk-qty'); if (!box) return 1;
     n = Math.max(1, Math.min(5000, parseInt(n) || 1));
     const inp = box.querySelector('.pk-qty-in');
-    if (!typing) inp.value = n;
+    if (!typing || (inp.value && Number(inp.value) !== n)) inp.value = n;
+    box.querySelector('[data-action=q-dec]').disabled = n <= 1;
+    box.querySelector('[data-action=q-inc]').disabled = n >= 5000;
+    box.querySelector('.pk-preview b').textContent = Number(box.querySelector('.pk-incart b').textContent) + n;
     const el = card.querySelector('.pk-addn');
     if (el.textContent !== String(n)) { el.textContent = n; el.classList.remove('tick'); void el.offsetWidth; el.classList.add('tick'); }
     box.querySelector('.pk-qty-sum').innerHTML = `<b>${n}</b> bori · ${SG.money((Number(box.dataset.price) || 0) * n)}`;
-    box.querySelectorAll('.pk-chips button').forEach(c => c.classList.toggle('on', Number(c.dataset.n) === n));
+    box.querySelectorAll('.pk-chips button').forEach(c => c.disabled = n + Number(c.dataset.n) > 5000);
     return n;
   }
-  function cardQty(card) { const i = card && card.querySelector('.pk-qty-in'); return i ? Math.max(1, parseInt(i.value) || 1) : 1; }
+  function cardQty(card) { const i = card && card.querySelector('.pk-qty-in'); return i ? Math.min(5000, Math.max(1, parseInt(i.value) || 1)) : 1; }
   function resetQty(card) { setQty(card, 1); }
   function handleQty(action, card, btn) {
-    if (!['q-dec', 'q-inc', 'q-chip'].includes(action) || !card || !card.querySelector('.pk-qty-in')) return false;
-    let n = cardQty(card);
+    if (!['q-dec', 'q-inc', 'q-chip', 'q-reset'].includes(action) || !card || !card.querySelector('.pk-qty-in')) return false;
+    let n = action === 'q-reset' ? 1 : cardQty(card);
+    if (action === 'q-chip' && btn.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      btn.animate([{background:'#ffb648', transform:'translateY(-4px)'}, {transform:'none'}], 320);
+    }
     if (action === 'q-dec') n -= 1;
     if (action === 'q-inc') n += 1;
     if (action === 'q-chip') n += Number(btn.dataset.n) || 0;
@@ -592,12 +621,16 @@
       const q = (SG.getCart().find(i => i.id === id) || {}).qty || 0;
       const tag = box.querySelector('.pk-incart');
       tag.hidden = !q; tag.querySelector('b').textContent = q;
+      box.querySelector('.pk-preview b').textContent = Number(q) + cardQty(box);
     });
   }
 
   function init() {
     if (!document.getElementById('sgHeader')) return;     // website only
     let lastCount = cartBagCount();
+    document.addEventListener('focusout', e => {
+      if (e.target.matches('.pk-qty-in')) setQty(e.target.closest('.sg-card'), e.target.value);
+    });
     document.addEventListener('input', (e) => {
       if (e.target.classList && e.target.classList.contains('pk-qty-in')) setQty(e.target.closest('.sg-card'), e.target.value, true);
     });
