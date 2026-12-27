@@ -1,16 +1,26 @@
 {
   "name": "satyam-gold",
   "version": "2.0.0",
-  "description": "Satyam Gold E-commerce Website (Supabase Edition)",
+  "description": "Satyam Gold | Cloudflare Pages and PostgreSQL",
   "scripts": {
-    "dev": "npx http-server public -p 3000 -c-1 --cors",
-    "start": "npx http-server public -p 3000 -c-1 --cors",
-    "build": "echo 'Static site - no build required'"
+    "dev": "wrangler pages dev public --compatibility-date=2025-09-01 --compatibility-flags=nodejs_compat",
+    "start": "npm run dev",
+    "build": "node --check server/store.mjs",
+    "test": "node --test tests/*.mjs"
   },
-  "keywords": ["e-commerce", "supabase", "satyam-gold"],
+  "keywords": [
+    "e-commerce",
+    "postgresql",
+    "satyam-gold"
+  ],
   "author": "Satyam Gold",
   "license": "MIT",
   "dependencies": {
-    "http-server": "^14.1.1"
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "jsdom": "^24.1.3",
+    "wrangler": "^4.177.0"
   }
 }

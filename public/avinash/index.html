@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=1024, viewport-fit=cover">
   <title>Admin Panel - Satyam Gold</title>
   <meta name="theme-color" content="#F97316">
   <link rel="icon" type="image/x-icon" href="/favicon.ico?v=3">
@@ -13,7 +13,6 @@
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/admin.css">
   <link rel="stylesheet" href="/css/pickup.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
 
@@ -28,7 +27,7 @@
     <div class="field"><label>Username / Phone</label><input id="adUser" placeholder="Enter username" autocomplete="username"></div>
     <div class="field"><label>Password</label><input id="adPass" type="password" placeholder="Enter password" autocomplete="current-password"></div>
     <button id="adLogin">🔐 Sign In Securely</button>
-    <p class="login-secure">🛡️ Protected by Supabase · Encrypted Session</p>
+    <p class="login-secure">🛡️ Satyam Gold · Private admin session</p>
   </div>
 </div>
 
@@ -65,7 +64,7 @@
       <button data-tab="settings"><span class="ico">⚙️</span><span class="txt">Site Settings</span></button>
 
       <div class="nav-section"><span class="txt">Account</span></div>
-      <button data-tab="account"><span class="ico">🔑</span><span class="txt">Change Password</span></button>
+      <button data-tab="account"><span class="ico">🔑</span><span class="txt">Account security</span></button>
     </nav>
     <div class="footer-actions">
       <button id="adLogout"><span>🚪</span> <span class="btn-txt">Sign Out</span></button>
@@ -291,23 +290,6 @@
         <div class="field"><label>YouTube URL</label><input id="setYT"></div>
         <div class="field"><label>WhatsApp Chat URL</label><input id="setWAChat"></div>
       </div>
-      <div class="admin-card">
-        <h3>Phone OTP (Phone.email)</h3>
-        <div class="field"><label>Phone.email Client ID</label><input id="setPEClient" placeholder="12468569854913964682"></div>
-        <p style="font-size:12px;color:#6b7280">Real SMS OTP via Phone.email service. Client ID is shown on phone.email Admin Dashboard.</p>
-      </div>
-      <div class="admin-card">
-        <h3>Payment Gateway (Cashfree)</h3>
-        <div class="field-row">
-          <div class="field"><label>App ID</label><input id="setCFApp"></div>
-          <div class="field"><label>Secret Key</label><input id="setCFSecret" type="password"></div>
-        </div>
-        <div class="field">
-          <label>Mode</label>
-          <select id="setCFMode"><option value="TEST">TEST (Sandbox)</option><option value="PROD">PRODUCTION</option></select>
-        </div>
-        <p style="font-size:12px;color:#6b7280">⚠️ Cashfree live activation requires a Supabase Edge Function (secret must NOT be exposed in frontend). Currently COD is fully functional.</p>
-      </div>
       <button class="btn btn-primary" onclick="saveSettings()" style="margin-top:8px">💾 Save All Settings</button>
     </section>
 
@@ -319,14 +301,11 @@
       </div>
     </section>
 
-    <!-- Change Password -->
+    <!-- Account security -->
     <section id="tab-account" class="tab-content">
       <div class="admin-card" style="max-width:480px">
-        <h3>Change Admin Credentials</h3>
-        <div class="field"><label>Current Password</label><input id="curPass" type="password"></div>
-        <div class="field"><label>New Username</label><input id="newUser"></div>
-        <div class="field"><label>New Password</label><input id="newPass" type="password"></div>
-        <button class="btn btn-primary" id="adChangePass">Update</button>
+        <h3>Admin credentials</h3>
+        <p>Update ADMIN_USER and ADMIN_PASSWORD in Cloudflare Pages → Settings → Variables and Secrets, then redeploy. Changing the password invalidates existing admin sessions.</p>
       </div>
     </section>
 

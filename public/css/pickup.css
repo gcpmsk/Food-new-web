@@ -317,3 +317,12 @@
 @media(prefers-reduced-motion:reduce) {
   .pk-truck *, .pk-fields::before, .pk-mini, .pk-mini *, .pk-addn.tick, .pk-incart {animation:none!important;transition:none!important}
 }
+@media (pointer:coarse) and (max-width:1100px) {
+  .pk-qty-lbl,.pk-qty-sum,.pk-chips button,.pk-preview,.pk-preview button {font-size:17px}
+  .pk-incart {font-size:15px}
+  .pk-stepper,.pk-chips button {min-height:56px}
+  .pk-stepper button {width:64px;font-size:30px}
+  .pk-qty-in {font-size:24px}
+  .pk-mini {width:58vw;max-width:620px}
+  .pk-mini-top,.pk-mini-top .go {font-size:18px}
+}

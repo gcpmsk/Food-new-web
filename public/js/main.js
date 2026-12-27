@@ -23,7 +23,7 @@ async function renderHeader() {
       <nav class="sg-nav">
         <a href="/">Home</a>
         <a href="/#products">Products</a>
-        <button class="keep khata-link" id="khataBtn">My Khata</button>
+        ${customer && SG.getShop() ? '<button class="keep khata-link" id="khataBtn">My Khata</button>' : ''}
         <a href="/pages/track.html">Track Order</a>
         <a href="/#contact-us">Contact</a>
         <a href="/pages/about.html">About</a>
@@ -32,14 +32,14 @@ async function renderHeader() {
           ${cartCount > 0 ? `<span class="badge">${cartCount}</span>` : ''}
         </button>
         ${customer
-          ? `<button class="keep" id="profileBtn" title="${customer.name}" style="display:inline-flex;align-items:center;gap:6px">${SGIcons.user} ${(customer.name || 'You').split(' ')[0]}</button>`
+          ? `<button class="keep" id="profileBtn" title="${escapeHtml(customer.name||'')}" style="display:inline-flex;align-items:center;gap:6px">${SGIcons.user} ${escapeHtml((customer.name || 'You').split(' ')[0])}</button>`
           : `<button class="keep" id="loginBtn">Login</button>`
         }
       </nav>
     </div>
   `;
 
-  document.getElementById('khataBtn').onclick = openKhata;
+  document.getElementById('khataBtn')?.addEventListener('click',openKhata);
   document.getElementById('cartBtn').onclick = () => (window.SGPickup ? SGPickup.openCart() : openCartDrawer());
   if (customer) {
     document.getElementById('profileBtn').onclick = openProfileMenu;
@@ -107,7 +107,7 @@ async function renderContactSection() {
     if (!name || !ph || !msg) { SG.toast('Please fill all fields', 'error'); return; }
     const btn = document.getElementById('qoSend');
     btn.disabled = true; btn.innerHTML = '<span class="sg-loader"></span> Sending...';
-    const { error } = await sb.from('contact_messages').insert({ name, phone: ph, message: msg });
+    const { error } = await api('contact',{values:{name,phone:ph,message:msg}});
     btn.disabled = false; btn.textContent = 'Send Message';
     if (error) { SG.toast(error.message, 'error'); return; }
     SG.toast('Message sent! We will contact you soon.', 'success');
@@ -207,11 +207,7 @@ async function renderFooter() {
 async function renderHero() {
   const wrap = document.getElementById('sgHero');
   if (!wrap) return;
-  const { data: slides } = await sb
-    .from('hero_slides')
-    .select('*')
-    .eq('active', true)
-    .order('sort_order', { ascending: true });
+  const { data: slides } = await api('slides');
 
   if (!slides || slides.length === 0) { wrap.style.display = 'none'; return; }
 
@@ -247,7 +243,7 @@ async function loadMyLoves() {
   const c = SG.getCustomer();
   _myLoves = new Set();
   if (!c) return;
-  const { data } = await sb.from('product_loves').select('product_id').eq('customer_phone', c.phone);
+  const { data } = await api('likes');
   (data || []).forEach(r => _myLoves.add(r.product_id));
 }
 
@@ -305,10 +301,7 @@ async function renderProducts() {
      <div class="skeleton" style="height:14px;width:90%;margin-top:6px"></div></div></div>`
   ).join('');
 
-  const { data: products, error } = await sb
-    .from('products')
-    .select('*')
-    .order('sort_order', { ascending: true });
+  const { data: products, error } = await api('products');
 
   if (error) { console.error(error); grid.innerHTML = '<p>Failed to load products.</p>'; return; }
   _allProducts = products || [];
@@ -361,20 +354,10 @@ async function toggleLove(product, cardEl) {
 
   const already = _myLoves.has(product.id);
 
-  if (already) {
-    await sb.from('product_loves').delete().eq('product_id', product.id).eq('customer_phone', customer.phone);
-    _myLoves.delete(product.id);
-    product.loved_by_real = Math.max(0, (product.loved_by_real || 0) - 1);
-    await sb.from('products').update({ loved_by_real: product.loved_by_real }).eq('id', product.id);
-  } else {
-    const { error } = await sb.from('product_loves').insert({ product_id: product.id, customer_phone: customer.phone });
-    if (error && !String(error.message).includes('duplicate')) {
-      SG.toast('Failed to update', 'error'); return;
-    }
-    _myLoves.add(product.id);
-    product.loved_by_real = (product.loved_by_real || 0) + 1;
-    await sb.from('products').update({ loved_by_real: product.loved_by_real }).eq('id', product.id);
-  }
+  const {data,error}=await api('like',{id:product.id,add:!already});
+  if(error) return SG.toast(error.message,'error');
+  if(already) _myLoves.delete(product.id); else _myLoves.add(product.id);
+  product.loved_by_real=data.loved_by_real;
 
   const total = (Number(product.loved_by_base) || 0) + (Number(product.loved_by_real) || 0);
   const lovedEl = cardEl.querySelector('[data-action="love"]');
@@ -475,7 +458,8 @@ async function openCheckout() {
   }
   // Shopkeeper: no address form -> pickup cart with direct Confirm Order
   if (SG.getShop() && window.SGPickup) { SGPickup.openCart(); return; }
-  customer = await SGAuth.refreshCustomer() || customer;
+  customer = await SGAuth.refreshCustomer();
+  if (!customer) return openLoginModal();
 
   const total = SG.cartTotal();
   const overlay = document.createElement('div');
@@ -513,7 +497,7 @@ async function openCheckout() {
           <label>Payment Method</label>
           <select id="coPay">
             <option value="COD">Cash on Delivery (COD)</option>
-            <option value="ONLINE">Online (Cashfree) - coming soon</option>
+
           </select>
         </div>
 
@@ -540,44 +524,26 @@ async function openCheckout() {
     const pin = overlay.querySelector('#coPin').value.trim();
     const ward = overlay.querySelector('#coWard').value.trim();
     const alt = overlay.querySelector('#coAlt').value.trim();
-    const pay = overlay.querySelector('#coPay').value;
+
 
     if (!name || !addr || !pin) { SG.toast('Please fill name, address and pincode', 'error'); return; }
     const btn = overlay.querySelector('#coPlace');
     btn.disabled = true; btn.innerHTML = '<span class="sg-loader"></span> Placing...';
 
     try {
-      await sb.from('customers').update({
+      await api('profile',{values:{
         name, default_address: addr, default_pincode: pin, default_ward: ward, default_alt_phone: alt
-      }).eq('phone', customer.phone);
+      }});
 
-      const orderNumber = 'SG-' + Date.now();
-      const items = SG.getCart();
-      const subtotal = SG.cartTotal();
-
-      const { data: order, error } = await sb.from('orders').insert({
-        order_number: orderNumber,
-        customer_phone: customer.phone,
-        customer_name: name,
-        customer_email: customer.email,
-        address: addr,
-        pincode: pin,
-        ward_no: ward,
-        alt_phone: alt,
-        items: items,
-        subtotal: subtotal,
-        shipping: 0,
-        total: subtotal,
-        payment_method: pay,
-        payment_status: pay === 'COD' ? 'COD' : 'Pending',
-        status: 'Pending'
-      }).select().single();
-
+      const {data:order,error}=await api('order',{values:{
+        customer_name:name, customer_email:customer.email, address:addr, pincode:pin, ward_no:ward, alt_phone:alt,
+        items:SG.getCart().map(({id,qty})=>({id,qty})), total:SG.cartTotal(),customer_type:'retail'
+      }});
       if (error) throw error;
 
       SG.setCart([]);
       overlay.remove();
-      SG.toast(`Order ${orderNumber} placed!`, 'success');
+      SG.toast(`Order ${order.order_number} placed!`, 'success');
       showOrderPlaced(order);
       renderHeader();
     } catch (e) {
@@ -634,8 +600,8 @@ function openProfileMenu() {
   `;
   document.body.appendChild(overlay);
   overlay.querySelector('#pmClose').onclick = () => overlay.remove();
-  overlay.querySelector('#logoutBtn').onclick = () => {
-    SGAuth.logout();
+  overlay.querySelector('#logoutBtn').onclick = async () => {
+    if(!await SGAuth.logout()) return;
     overlay.remove();
     renderHeader();
   };
@@ -690,6 +656,7 @@ SG.afterLogin = async function () {
 
 // ----- INIT -----
 document.addEventListener('DOMContentLoaded', async () => {
+  await SGAuth.ready;
   await renderHeader();
   await renderHero();
   await renderProducts();
@@ -708,87 +675,20 @@ document.addEventListener('sg:auth-changed', async () => {
   await renderProducts();
 });
 
-// Khata uses a separate, memory-only Supabase session, never the storefront's local profile as authorization.
-let khataSession;
-function clearKhata() {
-  document.querySelector('dialog.khata')?.close();
-  if (!khataSession) return;
-  clearTimeout(khataSession.timer);
-  khataSession.client.auth.signOut({ scope: 'local' }).catch(() => {});
-  khataSession = null;
-}
-document.addEventListener('sg:auth-changed', clearKhata);
-window.addEventListener('storage', e => { if (!e.key || e.key === 'sg_customer') clearKhata(); });
-
-function openKhata() {
-  const customer = SG.getCustomer();
-  if (!customer) return openLoginModal();
-  const phone = '+91' + String(customer.phone).slice(-10);
-  if (!/^\+91\d{10}$/.test(phone)) return SG.toast('Mobile number check karein', 'error');
-  if (khataSession && khataSession.phone !== phone) clearKhata();
-  const dialog = document.createElement('dialog');
-  dialog.className = 'khata';
-  dialog.setAttribute('aria-label', 'My Khata');
-  dialog.innerHTML = `<header><h3>My Khata</h3><button aria-label="Close">&times;</button></header><section></section>`;
+document.addEventListener('sg:auth-changed',()=>document.querySelector('dialog.shop-statement')?.close());
+async function openKhata() {
+  if(!SG.getShop()) return;
+  const dialog=document.createElement('dialog');
+  dialog.className='khata shop-statement';
+  dialog.setAttribute('aria-label','My Khata');
+  dialog.innerHTML=`<header><h3>My Khata</h3><button aria-label="Close">&times;</button></header><section>Khata load ho raha hai…</section>`;
   document.body.append(dialog);
-  dialog.querySelector('button').onclick = () => dialog.close();
-  dialog.onclose = () => dialog.remove();
+  dialog.querySelector('button').onclick=()=>dialog.close();
+  dialog.onclose=()=>dialog.remove();
   dialog.showModal();
-  const body = dialog.querySelector('section');
-  const client = khataSession?.client || supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey, {
-    auth: { storageKey: 'sg-khata', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
-  });
-  if (khataSession) return load();
-  body.innerHTML = `<form><p>Apna hisaab dekhne ke liye mobile number ******${phone.slice(-4)} verify karein.</p>
-    <input hidden aria-label="SMS OTP" placeholder="SMS OTP" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{4,10}">
-    <button class="sg-btn sg-btn-primary">OTP bhejein</button><small role="status"></small></form>`;
-  const form = body.querySelector('form');
-  const input = form.querySelector('input');
-  const button = form.querySelector('button');
-  const note = form.querySelector('small');
-  form.onsubmit = async e => {
-    e.preventDefault();
-    if (button.disabled) return;
-    button.disabled = true;
-    note.textContent = 'Ek minute…';
-    try {
-      if (input.hidden) {
-        const { error } = await client.auth.signInWithOtp({ phone });
-        if (error) throw error;
-        input.hidden = false;
-        input.required = true;
-        input.focus();
-        button.textContent = 'Verify & open';
-        note.textContent = 'SMS mein aaya OTP daalein.';
-      } else {
-        const { data, error } = await client.auth.verifyOtp({ phone, token: input.value, type: 'sms' });
-        if (error || !data.session) throw error;
-        if (!dialog.open) return;
-        khataSession = { phone, client, timer: setTimeout(clearKhata, 600000) };
-        await load();
-      }
-    } catch {
-      note.textContent = input.hidden ? 'OTP nahi gaya. Thodi der baad try karein ya store se sampark karein.' : 'OTP check karein. Naye OTP ke liye My Khata dobara kholein.';
-    } finally { button.disabled = false; }
-  };
-
-  async function load() {
-    body.textContent = 'Khata load ho raha hai…';
-    const rows = [];
-    try {
-      while (dialog.open) {
-        const { data, error } = await client.rpc('satyam_my_khata').order('created_at', {ascending:false})
-          .order('order_number').range(rows.length, rows.length + 199);
-        if (error) throw error;
-        rows.push(...data);
-        if (data.length < 200) break;
-      }
-      if (dialog.open) renderKhata(body, rows);
-    } catch {
-      body.innerHTML = '<p>Khata load nahi hua.</p><button class="sg-btn sg-btn-primary">Retry</button>';
-      body.querySelector('button').onclick = load;
-    }
-  }
+  const {data,error}=await api('khata');
+  if(error) { dialog.close(); SG.toast(error.message,'error'); await SGAuth.refreshCustomer(); return; }
+  if(dialog.open) renderKhata(dialog.querySelector('section'),data);
 }
 
 function renderKhata(body, rows) {

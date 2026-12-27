@@ -1,17 +1,18 @@
-// ============================================================
-// SATYAM GOLD - Global Configuration
-// ============================================================
-
-window.SUPABASE_CONFIG = {
-  url: 'https://xtzsxhvxzrtcgghayjir.supabase.co',
-  anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh0enN4aHZ4enJ0Y2dnaGF5amlyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc4NzM2MTEsImV4cCI6MjExMzQ0OTYxMX0.FqtpKDbrbNHb72jU8_4eeoONh7oYDhKATRYcpf8TJLs'
+// Same-origin Cloudflare Pages Function. No credentials in the browser.
+window.api = async function(action, params={}) {
+  try {
+    const response = await fetch('/api', {
+      method:'POST', credentials:'same-origin', cache:'no-store', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({...params,action})
+    });
+    const result = await response.json();
+    if (response.status===401 && !action.startsWith('admin.') && SG.getCustomer()) SG.setCustomer(null);
+    if (response.status===401 && action.startsWith('admin.') && action!=='admin.login') location.reload();
+    return result;
+  } catch { return {error:{message:'Connection failed. Please retry.'}}; }
 };
-
-// Initialize Supabase client (loaded via CDN in HTML)
-window.sb = window.supabase.createClient(
-  window.SUPABASE_CONFIG.url,
-  window.SUPABASE_CONFIG.anonKey
-);
+let currentCustomer=null, currentShop=null;
+try { ['sg_customer','sg_shop','sg_admin_session'].forEach(k=>localStorage.removeItem(k)); } catch {}
 
 // ----- Helpers -----
 window.SG = {
@@ -40,25 +41,12 @@ window.SG = {
     return '₹' + (Number(v) || 0).toFixed(0);
   },
 
-  // Customer session in localStorage
-  getCustomer() {
-    try { return JSON.parse(localStorage.getItem('sg_customer') || 'null'); }
-    catch (_) { return null; }
-  },
-  setCustomer(c) {
-    if (c) localStorage.setItem('sg_customer', JSON.stringify(c));
-    else { localStorage.removeItem('sg_customer'); localStorage.removeItem('sg_shop'); }
+  getCustomer() { return currentCustomer; },
+  getShop() { return currentShop; },
+  setCustomer(customer, shop=currentShop) {
+    currentCustomer=customer;
+    currentShop=customer?shop:null;
     document.dispatchEvent(new CustomEvent('sg:auth-changed'));
-  },
-
-  // Shopkeeper (dukaandaar) session - created by admin, matched by mobile number
-  getShop() {
-    try { return JSON.parse(localStorage.getItem('sg_shop') || 'null'); }
-    catch (_) { return null; }
-  },
-  setShop(s) {
-    if (s) localStorage.setItem('sg_shop', JSON.stringify(s));
-    else localStorage.removeItem('sg_shop');
   },
 
   // Cart in localStorage

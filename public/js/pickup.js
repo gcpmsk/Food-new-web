@@ -213,11 +213,7 @@
   // g = {routeId} -> whole pickup (many areas)   |   {areaId} -> area with no route (own pickup)
   async function fetchLoad(g) {
     if (typeof g === 'number') g = { routeId: g };
-    let q = sb.from('orders')
-      .select('id,order_number,items,bags,shop_name,area_id,area_name,created_at,status,customer_name,pickup_no')
-      .in('status', OPEN).order('created_at', { ascending: true });
-    q = g.routeId ? q.eq('route_id', g.routeId) : q.eq('area_id', g.areaId).is('route_id', null);
-    const { data } = await q;
+    const { data } = await api(document.getElementById('adminApp')?'admin.load':'load',g);
     const out = [];
     (data || []).forEach(o => {
       const meta = { order_id: o.id, shop_name: o.shop_name || o.customer_name, area_name: o.area_name, area_id: o.area_id };
@@ -239,7 +235,7 @@
     S.busy = (async () => {
       let area = null, route = null, existing = [];
       if (shop.area_id) {
-        const r = await sb.from('areas').select('*, pickup_routes(*)').eq('id', shop.area_id).maybeSingle();
+        const r = await api('area');
         area = r.data || null;
         route = area && area.pickup_routes && area.pickup_routes.active !== false ? area.pickup_routes : null;
       }
@@ -498,28 +494,9 @@
     btn.disabled = true; btn.innerHTML = '<span class="sg-loader"></span> Order ho raha hai…';
     try {
       const ctx = await getCtx(true);                    // fresh load (someone may have ordered meanwhile)
-      const mine = cartBags(cart);
-      let pickupNo = null;
-      if (ctx.area) {
-        const trucks = buildTrucks(ctx.existing, mine, ctx.cap);
-        const t = trucks.find(x => x.bags.some(b => b.mine)); pickupNo = t ? t.no : 1;
-      }
-      const subtotal = SG.cartTotal();
-      const orderNumber = 'SG-' + Date.now();
-      const { data: order, error } = await sb.from('orders').insert({
-        order_number: orderNumber,
-        customer_phone: shop.phone,
-        customer_name: shop.owner_name || shop.shop_name,
-        address: shop.address || (ctx.area ? ctx.area.name : ''),
-        pincode: shop.pincode || (ctx.area && ctx.area.pincode) || '',
-        ward_no: shop.ward || '',
-        items: cart, subtotal, shipping: 0, total: subtotal,
-        payment_method: 'COD', payment_status: 'COD', status: 'Pending',
-        customer_type: 'shopkeeper', shop_name: shop.shop_name,
-        area_id: ctx.area ? ctx.area.id : null, area_name: ctx.area ? ctx.area.name : null,
-        route_id: ctx.route ? ctx.route.id : null, route_name: ctx.route ? ctx.route.name : null,
-        bags: mine.length, pickup_no: pickupNo
-      }).select().single();
+      const {data:order,error}=await api('order',{values:{
+        items:cart.map(({id,qty})=>({id,qty})),total:SG.cartTotal(),customer_type:'shopkeeper'
+      }});
       if (error) throw error;
 
       // finale: pickup drives away with the load
@@ -527,7 +504,7 @@
       if (sc) { await driveAway(sc); }
       SG.setCart([]); S.ctxAt = 0;
       closeDrawer();
-      showShopSuccess(order, ctx, mine.length, pickupNo);
+      showShopSuccess(order, ctx, order.bags, order.pickup_no);
     } catch (e) {
       console.error(e);
       SG.toast((e && e.message) || 'Order fail hua', 'error');
@@ -644,9 +621,7 @@
     setInterval(() => { if (!document.hidden && SG.getShop && SG.getShop()) { S.ctxAt = 0; refreshMini(); refreshHome(); } }, 30000);
     // pick up admin changes (new shopkeeper, area) made after last login
     (async () => {
-      const was = !!SG.getShop();
-      if (window.SGAuth && SGAuth.refreshShop && SG.getCustomer()) await SGAuth.refreshShop();
-      if (was !== !!SG.getShop() && window.renderProducts) await renderProducts();   // card buttons differ for shopkeepers
+      await SGAuth.ready;
       refreshMini(); refreshHome();
     })();
   }

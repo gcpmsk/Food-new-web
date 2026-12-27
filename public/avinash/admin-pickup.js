@@ -9,12 +9,12 @@
 
   async function loadBase() {
     const [r, a] = await Promise.all([
-      sb.from('pickup_routes').select('*').order('id'),
-      sb.from('areas').select('*').order('name')
+      adminList('pickup_routes'),
+      adminList('areas')
     ]);
     if (r.error || a.error) {
       const msg = (r.error || a.error).message || '';
-      toast('DB error: ' + msg + ' - supabase/pickup_update.sql run karein', 'error');
+      toast('DB error: ' + msg + '', 'error');
     }
     _routes = r.data || []; _areas = a.data || [];
   }
@@ -39,7 +39,8 @@
   // ============================================================
   window.loadRoutes = async function () {
     await loadBase();
-    const { data: open } = await sb.from('orders').select('route_id,bags').in('status', SGPickup.OPEN).not('route_id', 'is', null);
+    const {data}=await adminList('orders');
+    const open=(data||[]).filter(o=>o.route_id && SGPickup.OPEN.includes(o.status));
     const load = {}; (open || []).forEach(o => load[o.route_id] = (load[o.route_id] || 0) + (Number(o.bags) || 0));
     $('routesTable').innerHTML = _routes.length ? `
       <thead><tr><th>Route</th><th>Gadi</th><th>Capacity (bori)</th><th>Abhi load</th><th>Areas</th><th>Status</th><th></th></tr></thead>
@@ -75,14 +76,14 @@
       <p style="font-size:12px;color:#64748b">Capacity bharte hi naya Pickup #2, #3 ... apne aap dikhega.</p>`, async () => {
       const obj = { name: $('rfName').value.trim(), vehicle_name: $('rfVeh').value.trim() || 'Mahindra Pickup', capacity: Math.max(1, parseInt($('rfCap').value) || 50), active: $('rfAct').value === 'true' };
       if (!obj.name) return toast('Route ka naam likhein', 'error');
-      const res = id ? await sb.from('pickup_routes').update(obj).eq('id', id) : await sb.from('pickup_routes').insert(obj);
+      const res=await api('admin.save',{table:'pickup_routes',id,values:obj});
       if (res.error) return toast(res.error.message, 'error');
       toast('Route save ho gaya', 'success'); closeModal('routeModal'); loadRoutes();
     });
   };
   window.deleteRoute = async function (id) {
     if (!confirm('Route delete karein? (Is route ke areas "no route" ho jayenge)')) return;
-    const { error } = await sb.from('pickup_routes').delete().eq('id', id);
+    const { error } = await api('admin.delete',{table:'pickup_routes',id});
     if (error) return toast(error.message, 'error');
     toast('Deleted', 'success'); loadRoutes();
   };
@@ -101,14 +102,14 @@
       💡 <b>Jodo</b>: kai areas ek hi route chunenge to sabka maal ek hi pickup me saath load hoga. Dukaandaar ko sirf <i>apna area</i> dikhta hai, dusre areas ke naam nahi.</div>`, async () => {
       const obj = { name: $('afName').value.trim(), pincode: $('afPin').value.trim() || null, route_id: $('afRoute').value ? Number($('afRoute').value) : null, own_capacity: Math.max(1, parseInt($('afCap').value) || 50), active: $('afAct').value === 'true' };
       if (!obj.name) return toast('Area ka naam likhein', 'error');
-      const res = id ? await sb.from('areas').update(obj).eq('id', id) : await sb.from('areas').insert(obj);
+      const res=await api('admin.save',{table:'areas',id,values:obj});
       if (res.error) return toast(res.error.message, 'error');
       toast('Area save ho gaya', 'success'); closeModal('areaModal'); loadRoutes();
     });
   };
   window.deleteArea = async function (id) {
     if (!confirm('Area delete karein?')) return;
-    const { error } = await sb.from('areas').delete().eq('id', id);
+    const { error } = await api('admin.delete',{table:'areas',id});
     if (error) return toast(error.message, 'error');
     toast('Deleted', 'success'); loadRoutes();
   };
@@ -118,8 +119,8 @@
   // ============================================================
   window.loadShops = async function () {
     await loadBase();
-    const { data, error } = await sb.from('shopkeepers').select('*').order('created_at', { ascending: false });
-    if (error) { toast('DB error: ' + error.message + ' - supabase/pickup_update.sql run karein', 'error'); }
+    const { data, error } = await adminList('shopkeepers');
+    if (error) { toast('DB error: ' + error.message + '', 'error'); }
     _shops = data || [];
     renderShops();
   };
@@ -174,14 +175,14 @@
       if (!obj.shop_name) return toast('Dukaan ka naam likhein', 'error');
       if (phone.length !== 10) return toast('10 digit ka mobile number daalein', 'error');
       if (!obj.area_id) return toast('Area chunein', 'error');
-      const res = id ? await sb.from('shopkeepers').update(obj).eq('id', id) : await sb.from('shopkeepers').insert(obj);
+      const res=await api('admin.save',{table:'shopkeepers',id,values:obj});
       if (res.error) return toast(res.error.message.includes('duplicate') ? 'Ye mobile number pehle se hai' : res.error.message, 'error');
       toast('Dukaandaar save ho gaya ✅', 'success'); closeModal('shopModal'); loadShops();
     });
   };
   window.deleteShop = async function (id) {
     if (!confirm('Dukaandaar delete karein?')) return;
-    const { error } = await sb.from('shopkeepers').delete().eq('id', id);
+    const { error } = await api('admin.delete',{table:'shopkeepers',id});
     if (error) return toast(error.message, 'error');
     toast('Deleted', 'success'); loadShops();
   };
@@ -230,9 +231,7 @@
 
   window.dispatchGroup = async function (disp) {
     if (!confirm('Is pickup ke saare open orders "Shipped" ho jayenge aur pickup khali ho jayega. Pakka?')) return;
-    let q = sb.from('orders').update({ status: 'Shipped', updated_at: new Date().toISOString() }).in('status', SGPickup.OPEN);
-    q = disp.route_id ? q.eq('route_id', disp.route_id) : q.eq('area_id', disp.area_id).is('route_id', null);
-    const { error } = await q;
+    const {error}=await api('admin.dispatch',{routeId:disp.route_id,areaId:disp.area_id});
     if (error) return toast(error.message, 'error');
     toast('Pickup dispatch ho gaya 🚀', 'success'); loadPlanner();
   };

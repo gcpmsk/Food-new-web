@@ -2,7 +2,7 @@
 // SATYAM GOLD - Admin Panel Logic
 // ============================================================
 
-const ADMIN_KEY = 'sg_admin_session';
+const adminList = table => api('admin.list',{table});
 
 function toast(msg, type = 'info') {
   const t = document.createElement('div');
@@ -32,19 +32,18 @@ function statusBadge(s) {
 // ============================================================
 async function tryLogin() {
   const u = document.getElementById('adUser').value.trim();
-  const p = document.getElementById('adPass').value.trim();
+  const p = document.getElementById('adPass').value;
   if (!u || !p) { toast('Enter username & password', 'error'); return; }
 
-  const { data, error } = await sb.from('admin_users').select('*').eq('username', u).eq('password', p).maybeSingle();
-  if (error) { toast(error.message, 'error'); return; }
-  if (!data) { toast('Invalid credentials', 'error'); return; }
-
-  localStorage.setItem(ADMIN_KEY, JSON.stringify({ username: u, ts: Date.now() }));
+  const {error}=await api('admin.login',{values:{username:u,password:p}});
+  document.getElementById('adPass').value='';
+  if(error) return toast(error.message,'error');
   showAdmin();
 }
 
-function logoutAdmin() {
-  localStorage.removeItem(ADMIN_KEY);
+async function logoutAdmin() {
+  const {error}=await api('admin.logout');
+  if(error) return toast(error.message,'error');
   location.reload();
 }
 
@@ -55,9 +54,7 @@ function showAdmin() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  const session = localStorage.getItem(ADMIN_KEY);
-  if (session) showAdmin();
-
+  api('admin.session').then(({data})=>{ if(data) showAdmin(); });
   document.getElementById('adLogin').onclick = tryLogin;
   document.getElementById('adPass').addEventListener('keypress', e => { if (e.key === 'Enter') tryLogin(); });
   document.getElementById('adLogout').onclick = logoutAdmin;
@@ -71,7 +68,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('ordFilter').onchange = loadOrders;
   document.getElementById('ordSearch').oninput = debounce(loadOrders, 300);
   document.getElementById('custSearch').oninput = debounce(loadCustomers, 300);
-  document.getElementById('adChangePass').onclick = changePassword;
 });
 
 function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
@@ -82,7 +78,7 @@ function switchTab(name) {
   document.getElementById('pageTitle').textContent = ({
     dashboard: 'Dashboard', orders: 'Orders', products: 'Products', customers: 'Customers',
     hero: 'Hero Slides', pages: 'Pages / Policies', settings: 'Site Settings',
-    messages: 'Contact Messages', account: 'Change Password',
+    messages: 'Contact Messages', account: 'Account security',
     shopkeepers: 'Dukaandaar', planner: 'Pickup Planner', routes: 'Area & Routes'
   })[name] || name;
 
@@ -104,8 +100,8 @@ function switchTab(name) {
 // ============================================================
 async function loadDashboard() {
   const [{ data: orders }, { data: customers }] = await Promise.all([
-    sb.from('orders').select('*').order('created_at', { ascending: false }),
-    sb.from('customers').select('id')
+    adminList('orders'),
+    adminList('customers')
   ]);
 
   const all = orders || [];
@@ -139,10 +135,9 @@ let _orders = [];
 async function loadOrders() {
   const filter = document.getElementById('ordFilter').value;
   const search = document.getElementById('ordSearch').value.trim();
-  let q = sb.from('orders').select('*').order('created_at', { ascending: false });
-  if (filter) q = q.eq('status', filter);
-  const { data } = await q;
+  const {data}=await adminList('orders');
   _orders = (data || []).filter(o => {
+    if(filter && o.status!==filter) return false;
     if (!search) return true;
     return (o.customer_phone || '').includes(search) || (o.order_number || '').toLowerCase().includes(search.toLowerCase());
   });
@@ -191,6 +186,11 @@ window.viewOrder = function (id) {
           <p><b>Address:</b> ${escapeHtml(o.address || '')} | Pin: ${o.pincode || ''} | Ward: ${o.ward_no || ''}</p>
           <p><b>Payment:</b> ${o.payment_method} (${o.payment_status})</p>
           <hr style="margin:10px 0">
+          ${o.customer_type==='shopkeeper' ? `<p>Jama: ₹${Number(o.paid).toFixed(2)} · Baaki: ₹${(o.total-o.paid).toFixed(2)}</p>
+          ${!['Cancelled','Rejected'].includes(o.status) && Number(o.total)>Number(o.paid) ? `
+          <div class="field-row"><div class="field"><label>Amount received</label><input id="amountPaid" type="number" min="0.01" step="0.01"></div>
+          <div class="field"><label>Unique receipt number</label><input id="receiptNo" maxlength="80"></div></div>
+          <button id="paymentBtn" class="btn btn-success" onclick="recordPayment(${o.id})">Payment jama karein</button>`:''}`:''}
           <h4>Items</h4>
           <table>
             <thead><tr><th>Name</th><th>Weight</th><th>Qty</th><th>Price</th><th>Subtotal</th></tr></thead>
@@ -222,7 +222,7 @@ window.viewOrder = function (id) {
 window.updateOrderStatus = async function (id) {
   const status = document.getElementById('ordStatusSel').value;
   const notes = document.getElementById('ordNotes').value;
-  const { error } = await sb.from('orders').update({ status, notes, updated_at: new Date().toISOString() }).eq('id', id);
+  const { error } = await api('admin.status',{id,values:{status,notes}});
   if (error) { toast(error.message, 'error'); return; }
   toast('Order updated', 'success');
   document.getElementById('ordModal').remove();
@@ -234,7 +234,7 @@ window.updateOrderStatus = async function (id) {
 // ============================================================
 let _products = [];
 async function loadProducts() {
-  const { data } = await sb.from('products').select('*').order('sort_order', { ascending: true });
+  const { data } = await adminList('products');
   _products = data || [];
   const tbl = document.getElementById('productsTable');
   if (_products.length === 0) { tbl.innerHTML = '<tr><td>No products</td></tr>'; return; }
@@ -325,9 +325,7 @@ window.saveProduct = async function (id) {
     updated_at: new Date().toISOString()
   };
   if (!obj.name) { toast('Name is required', 'error'); return; }
-  let res;
-  if (id) res = await sb.from('products').update(obj).eq('id', id);
-  else res = await sb.from('products').insert(obj);
+  const res=await api('admin.save',{table:'products',id,values:obj});
   if (res.error) { toast(res.error.message, 'error'); return; }
   toast('Saved', 'success');
   document.getElementById('prodModal').remove();
@@ -336,7 +334,7 @@ window.saveProduct = async function (id) {
 
 window.deleteProduct = async function (id) {
   if (!confirm('Delete this product?')) return;
-  const { error } = await sb.from('products').delete().eq('id', id);
+  const { error } = await api('admin.delete',{table:'products',id});
   if (error) { toast(error.message, 'error'); return; }
   toast('Deleted', 'success');
   loadProducts();
@@ -347,7 +345,7 @@ window.deleteProduct = async function (id) {
 // ============================================================
 async function loadCustomers() {
   const search = document.getElementById('custSearch').value.trim();
-  let q = sb.from('customers').select('*').order('last_login', { ascending: false });
+  let q = adminList('customers');
   const { data } = await q;
   let list = data || [];
   if (search) {
@@ -359,7 +357,7 @@ async function loadCustomers() {
   if (list.length === 0) { tbl.innerHTML = '<tr><td>No customers</td></tr>'; return; }
 
   // Get order counts
-  const { data: orders } = await sb.from('orders').select('customer_phone, total');
+  const { data: orders } = await adminList('orders');
   const stats = {};
   (orders || []).forEach(o => {
     if (!stats[o.customer_phone]) stats[o.customer_phone] = { count: 0, total: 0 };
@@ -389,7 +387,7 @@ async function loadCustomers() {
 // ============================================================
 let _slides = [];
 async function loadHero() {
-  const { data } = await sb.from('hero_slides').select('*').order('sort_order', { ascending: true });
+  const { data } = await adminList('hero_slides');
   _slides = data || [];
   const list = document.getElementById('heroList');
   if (_slides.length === 0) { list.innerHTML = '<p style="color:#6b7280">No slides yet</p>'; return; }
@@ -451,9 +449,7 @@ window.saveHero = async function (id) {
     active: hfActive.value === 'true'
   };
   if (!obj.image_url) { toast('Image URL is required', 'error'); return; }
-  const res = id
-    ? await sb.from('hero_slides').update(obj).eq('id', id)
-    : await sb.from('hero_slides').insert(obj);
+  const res=await api('admin.save',{table:'hero_slides',id,values:obj});
   if (res.error) { toast(res.error.message, 'error'); return; }
   toast('Saved', 'success');
   document.getElementById('heroModal').remove();
@@ -462,7 +458,7 @@ window.saveHero = async function (id) {
 
 window.deleteHero = async function (id) {
   if (!confirm('Delete this slide?')) return;
-  const { error } = await sb.from('hero_slides').delete().eq('id', id);
+  const { error } = await api('admin.delete',{table:'hero_slides',id});
   if (error) { toast(error.message, 'error'); return; }
   loadHero();
 };
@@ -471,7 +467,7 @@ window.deleteHero = async function (id) {
 // PAGES (Privacy / Terms / etc)
 // ============================================================
 async function loadPages() {
-  const { data } = await sb.from('policy_pages').select('*').order('id');
+  const { data } = await adminList('policy_pages');
   const list = document.getElementById('pagesList');
   if (!data || data.length === 0) { list.innerHTML = '<p>No pages yet</p>'; return; }
   list.innerHTML = data.map(p => `
@@ -489,7 +485,7 @@ async function loadPages() {
 window.savePage = async function (key) {
   const title = document.getElementById(`pageTitle_${key}`).value.trim();
   const content = document.getElementById(`pageContent_${key}`).value;
-  const { error } = await sb.from('policy_pages').update({ title, content, updated_at: new Date().toISOString() }).eq('page_key', key);
+  const { error } = await api('admin.policy',{id:key,values:{title,content}});
   if (error) { toast(error.message, 'error'); return; }
   toast(`${title} saved`, 'success');
 };
@@ -509,7 +505,7 @@ function applyAdminFavicon(url) {
   });
 }
 async function loadSettings() {
-  const { data } = await sb.from('site_settings').select('*');
+  const { data } = await api('settings');
   const map = {};
   (data || []).forEach(r => map[r.setting_key] = r.setting_value);
   const v = (id, val) => { const el = document.getElementById(id); if (el) el.value = val ?? ''; };
@@ -534,10 +530,6 @@ async function loadSettings() {
   v('setIG', map.instagram_url);
   v('setYT', map.youtube_url);
   v('setWAChat', map.whatsapp_chat_url);
-  v('setCFApp', map.cashfree_app_id);
-  v('setCFSecret', map.cashfree_secret);
-  v('setCFMode', map.cashfree_mode || 'TEST');
-  v('setPEClient', map.phone_email_client_id);
   v('setFestival', map.festival_mode || 'none');
   v('setFestivalMsg', map.festival_message);
   v('setShowMadeWith', map.show_made_with || 'true');
@@ -583,10 +575,6 @@ window.saveSettings = async function () {
     instagram_url: g('setIG'),
     youtube_url: g('setYT'),
     whatsapp_chat_url: g('setWAChat'),
-    cashfree_app_id: g('setCFApp'),
-    cashfree_secret: g('setCFSecret'),
-    cashfree_mode: g('setCFMode') || 'TEST',
-    phone_email_client_id: g('setPEClient'),
     festival_mode: g('setFestival') || 'none',
     festival_message: g('setFestivalMsg'),
     show_made_with: g('setShowMadeWith') || 'true',
@@ -599,7 +587,7 @@ window.saveSettings = async function () {
     updated_at: new Date().toISOString()
   }));
 
-  const { error } = await sb.from('site_settings').upsert(rows, { onConflict: 'setting_key' });
+  const { error } = await api('admin.settings',{values:rows});
   if (error) { toast('Save failed: ' + error.message, 'error'); return; }
   toast('✅ Settings saved successfully', 'success');
   loadSettings();
@@ -609,41 +597,41 @@ window.saveSettings = async function () {
 // MESSAGES
 // ============================================================
 async function loadMessages() {
-  const { data } = await sb.from('contact_messages').select('*').order('created_at', { ascending: false });
+  const { data } = await adminList('contact_messages');
   const list = document.getElementById('messagesList');
   if (!data || data.length === 0) { list.innerHTML = '<p style="color:#6b7280">No messages yet</p>'; return; }
   list.innerHTML = data.map(m => `
     <div style="border:1px solid #e5e7eb;border-radius:8px;padding:12px;margin-bottom:8px">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><b>${escapeHtml(m.name)}</b><small style="color:#6b7280">${new Date(m.created_at).toLocaleString()}</small></div>
-      <div style="font-size:13px;color:#6b7280;margin:4px 0">📞 ${m.phone} ${m.email ? ' · ✉️ ' + m.email : ''}</div>
+      <div style="font-size:13px;color:#6b7280;margin:4px 0">📞 ${escapeHtml(m.phone)} ${m.email ? ' · ✉️ ' + escapeHtml(m.email) : ''}</div>
       <p style="font-size:14px">${escapeHtml(m.message)}</p>
     </div>
   `).join('');
 }
 
 // ============================================================
-// CHANGE PASSWORD
+// SHOP PAYMENTS
 // ============================================================
-async function changePassword() {
-  const cur = curPass.value, nu = newUser.value.trim(), np = newPass.value;
-  if (!cur || !np) { toast('Fill all fields', 'error'); return; }
-  const session = JSON.parse(localStorage.getItem(ADMIN_KEY) || '{}');
-  const { data } = await sb.from('admin_users').select('*').eq('username', session.username).eq('password', cur).maybeSingle();
-  if (!data) { toast('Current password is incorrect', 'error'); return; }
-  const upd = { password: np };
-  if (nu && nu !== session.username) upd.username = nu;
-  const { error } = await sb.from('admin_users').update(upd).eq('id', data.id);
-  if (error) { toast(error.message, 'error'); return; }
-  toast('Updated. Please login again.', 'success');
-  setTimeout(logoutAdmin, 800);
-}
+window.recordPayment = async function(id) {
+  const amount=document.getElementById('amountPaid').value;
+  const receipt=document.getElementById('receiptNo').value.trim();
+  if(!receipt || !(Number(amount)>0)) return toast('Enter amount and unique receipt number','error');
+  if(!confirm(`Record ₹${amount} received against this order?`)) return;
+  const button=document.getElementById('paymentBtn'); button.disabled=true;
+  const {error}=await api('admin.payment',{id,values:{amount,receipt}});
+  button.disabled=false;
+  if(error) return toast(error.message,'error');
+  document.getElementById('ordModal').remove();
+  toast('Payment recorded','success');
+  await loadOrders();
+};
 
 // Apply saved favicon on admin load (without opening Settings tab)
 (async function initAdminFavicon() {
   try {
     const c = localStorage.getItem('sg_favicon');
     if (c) applyAdminFavicon(c); else applyAdminFavicon('');
-    const { data } = await sb.from('site_settings').select('setting_value').eq('setting_key', 'favicon_url').maybeSingle();
-    applyAdminFavicon(data && data.setting_value);
+    const {data}=await api('settings');
+    applyAdminFavicon(data?.find(x=>x.setting_key==='favicon_url')?.setting_value);
   } catch (e) {}
 })();

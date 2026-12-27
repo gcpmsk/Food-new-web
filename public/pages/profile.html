@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=1024, viewport-fit=cover">
   <title>My Profile - Satyam Gold</title>
   <meta name="theme-color" content="#F97316">
   <link rel="icon" type="image/x-icon" href="/favicon.ico?v=3">
@@ -13,7 +13,6 @@
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/main.css">
   <link rel="stylesheet" href="/css/pickup.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
 <header class="sg-header" id="sgHeader"></header>
@@ -38,15 +37,15 @@
     }
     box.innerHTML = `
       <h2>My Profile</h2>
-      <div class="sg-field"><label>Name</label><input id="pName" value="${c.name || ''}"></div>
+      <div class="sg-field"><label>Name</label><input id="pName" value="${escapeHtml(c.name || '')}"></div>
       <div class="sg-field"><label>Phone</label><input value="${c.phone}" readonly></div>
-      <div class="sg-field"><label>Email</label><input id="pEmail" value="${c.email || ''}"></div>
-      <div class="sg-field"><label>Default Address</label><textarea id="pAddr" rows="2">${c.default_address || ''}</textarea></div>
+      <div class="sg-field"><label>Email</label><input id="pEmail" value="${escapeHtml(c.email || '')}"></div>
+      <div class="sg-field"><label>Default Address</label><textarea id="pAddr" rows="2">${escapeHtml(c.default_address || '')}</textarea></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-        <div class="sg-field"><label>Pincode</label><input id="pPin" value="${c.default_pincode || ''}"></div>
-        <div class="sg-field"><label>Ward No.</label><input id="pWard" value="${c.default_ward || ''}"></div>
+        <div class="sg-field"><label>Pincode</label><input id="pPin" value="${escapeHtml(c.default_pincode || '')}"></div>
+        <div class="sg-field"><label>Ward No.</label><input id="pWard" value="${escapeHtml(c.default_ward || '')}"></div>
       </div>
-      <div class="sg-field"><label>Alt Phone</label><input id="pAlt" value="${c.default_alt_phone || ''}"></div>
+      <div class="sg-field"><label>Alt Phone</label><input id="pAlt" value="${escapeHtml(c.default_alt_phone || '')}"></div>
       <button class="sg-btn sg-btn-primary" style="max-width:200px" id="pSave">Save Profile</button>
       <button class="sg-btn sg-btn-outline" style="max-width:200px;margin-top:8px" id="pLogout">Logout</button>
     `;
@@ -59,12 +58,12 @@
         default_ward: pWard.value.trim(),
         default_alt_phone: pAlt.value.trim()
       };
-      const { data, error } = await sb.from('customers').update(upd).eq('phone', c.phone).select().single();
+      const { data, error } = await api('profile',{values:upd});
       if (error) { SG.toast(error.message, 'error'); return; }
       SG.setCustomer(data);
       SG.toast('Profile updated', 'success');
     };
-    document.getElementById('pLogout').onclick = () => { SGAuth.logout(); location.href = '/'; };
+    document.getElementById('pLogout').onclick = async () => { if(await SGAuth.logout()) location.href = '/'; };
   }
   document.addEventListener('DOMContentLoaded', renderProfile);
   document.addEventListener('sg:auth-changed', renderProfile);

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=1024, viewport-fit=cover">
   <title>Track Order - Satyam Gold</title>
   <meta name="theme-color" content="#F97316">
   <link rel="icon" type="image/x-icon" href="/favicon.ico?v=3">
@@ -13,7 +13,6 @@
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/main.css">
   <link rel="stylesheet" href="/css/pickup.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
 <header class="sg-header" id="sgHeader"></header>
@@ -88,16 +87,18 @@
 
   async function trackByNumber(num) {
     if (!num) return;
-    const { data } = await sb.from('orders').select('*').eq('order_number', num).maybeSingle();
-    renderTracker(data);
+    if (!SG.getCustomer()) return openLoginModal();
+    const { data } = await api('track',{number:num});
+    if (SG.getCustomer()) renderTracker(data);
   }
 
   async function loadMyOrders() {
     const c = SG.getCustomer();
     const body = document.getElementById('ordersBody');
-    if (!c) { body.innerHTML = '<p style="color:#6b7280">Login to see your order history</p><button class="sg-btn sg-btn-primary" style="max-width:200px;margin-top:10px" onclick="openLoginModal()">Login</button>'; return; }
+    if (!c) { document.getElementById('trackerWrap').replaceChildren(); body.innerHTML = '<p style="color:#6b7280">Login to see your order history</p><button class="sg-btn sg-btn-primary" style="max-width:200px;margin-top:10px" onclick="openLoginModal()">Login</button>'; return; }
     body.innerHTML = '<p>Loading...</p>';
-    const { data } = await sb.from('orders').select('*').eq('customer_phone', c.phone).order('created_at', { ascending: false });
+    const { data } = await api('history');
+    if (SG.getCustomer()?.phone !== c.phone) return;
     if (!data || data.length === 0) { body.innerHTML = '<p style="color:#6b7280">No orders yet</p>'; return; }
     body.innerHTML = data.map(o => `
       <div style="border:1px solid #e5e7eb;padding:12px;border-radius:10px;margin-bottom:10px;cursor:pointer" onclick="trackByNumber('${o.order_number}');window.scrollTo({top:0,behavior:'smooth'})">
@@ -120,6 +121,7 @@
   document.getElementById('orderInput').addEventListener('keypress', e => { if (e.key === 'Enter') document.getElementById('trackBtn').click(); });
 
   document.addEventListener('DOMContentLoaded', async () => {
+    await SGAuth.ready;
     const url = new URL(location.href);
     const o = url.searchParams.get('o');
     if (o) { document.getElementById('orderInput').value = o; trackByNumber(o); }

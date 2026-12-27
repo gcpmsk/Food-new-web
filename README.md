@@ -1,244 +1,59 @@
-# 🌾 Satyam Gold - E-commerce Website (v2.0)
+# Satyam Gold | Satyam Website
 
-**Pure & Tasty Premium Quality Food Products** — Complete e-commerce solution with **Supabase backend**, full admin panel, OTP login, order tracking, and policy pages.
+Cloudflare Pages (`public/`) → same-origin Pages Function (`functions/api.js`) → Hyperdrive → your PostgreSQL database `satyam_website`. SMS is delivered via Twilio Verify, inside the Satyam Gold login flow. The browser does not connect directly to PostgreSQL. Only COD orders are supported.
 
----
+## 1. PostgreSQL / Adminer
 
-## Satyam Web — My Khata
+Use a private VPN/SSH tunnel or HTTPS with access restrictions for Adminer. Do not log in to an HTTP admin panel over the public internet. Back up the server and rotate credentials previously shared or sent over HTTP. Never send passwords in screenshots or chat. Do not use the existing shared `postgres` database for the store.
 
-- Use the Supabase PostgreSQL project matching `public/js/config.js` (not older sample URLs below). Back up first. On an existing pickup-enabled database run only `supabase/satyam_web.sql` in SQL Editor. For a new database, first install `schema.sql` and `pickup_update.sql`.
-- In Authentication → Providers → Phone, enable phone login, SMS provider and OTP signup. SMS charges may apply. My Khata needs a separate verified Indian mobile number matching the order; the verification session stays in memory for ten minutes. Existing Phone.email storefront login does not create a Supabase Auth session.
-- My Khata shows order totals, recorded payments and balances including open COD orders, excluding rejected, cancelled and refunded bills. Delivery alone does not mark an invoice paid. Reconcile old orders before relying on totals. Refunds require separate reconciliation.
-- After collecting money, the database owner can run `select satyam_web.record_payment('SG-1234567890', 500.00, 'R-001');` in SQL Editor. Replace the order number, rupees received and unique receipt number. Check `select * from satyam_web.receipts order by received_at desc;`. Receipts prevent deletion of linked orders.
-- **Before production:** the legacy schema grants broad public read/write access to orders. This migration restricts the new receipt table and statement function but does not fix legacy permissions. Move order writes, admin and shared pickup queries behind trusted authorization and restrict orders RLS before using real financial data.
+1. In Adminer as the database owner, select SQL command. Run this statement **alone** outside a transaction:
 
-## 🚀 Live URLs
-
-- **Website**: Run locally with `npm run dev` → http://localhost:3000
-- **Admin Panel**: http://localhost:3000/admin/
-- **GitHub**: https://github.com/callingagentmsk-kkg/Food
-
-## 🔑 Default Credentials
-
-- **Admin Username**: `8252487551`
-- **Admin Password**: `8252487551`
-  *(Change from Admin → Change Password after first login)*
-
----
-
-## 📋 SETUP — STEP 1: Run Supabase SQL
-
-1. Go to your Supabase project: https://ceicmmeeuphycsmvifak.supabase.co
-2. Open **SQL Editor** → **New query**
-3. Open the file `supabase/schema.sql` from this repo
-4. **Copy ALL the SQL content** and paste it into the SQL Editor
-5. Click **Run**
-
-This creates 10 tables, RLS policies, default admin user, sample products, hero slide, and all 7 policy pages.
-
-## 📋 SETUP — STEP 2: Anon Key (already configured)
-
-The anon key is already wired in `public/js/config.js`:
-
-```js
-window.SUPABASE_CONFIG = {
-  url: 'https://ceicmmeeuphycsmvifak.supabase.co',
-  anonKey: 'eyJhbGciOiJI...IuhKlKffLXP--l8sSONXmrg3KA0uzKexMj_bRRsbm2E'
-};
+```sql
+CREATE DATABASE satyam_website ENCODING 'UTF8' TEMPLATE template0;
 ```
 
-If you need to switch projects later, just edit those two values.
+2. Create a new restricted role `satyam_app` using a PostgreSQL administrator tool. Do not grant superuser, create role, create DB, replication, memberships or ownership. For example, in a secure `psql` session (the last line is a psql command, not Adminer SQL):
 
-## 📋 SETUP — STEP 3: Run Locally
-
-```bash
-npm install
-npm run dev
+```sql
+CREATE ROLE satyam_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION;
 ```
 
-Open http://localhost:3000
-
----
-
-## 🚚 Pickup / Dukaandaar update (v3.0)
-
-**Run once in Supabase SQL Editor:** `supabase/pickup_update.sql` (creates `pickup_routes`, `areas`, `shopkeepers`, and extra order columns).
-
-- **Login first**: ADD TO CART / BUY NOW pe login nahi hai to pehle login popup aata hai; login ke baad wahi product apne aap cart me jata hai.
-- **Normal customer** -> bike delivery animation (cart me bike par parcel load hote hain) + normal checkout.
-- **Dukaandaar** (admin ne banaya, mobile number se match) -> Mahindra pickup animation. Atta (A) / Sattu (S) / Besan (B) / Chokar (C) alag rang ki bori. Cart me add karte hi bori udkar pickup me girti hai.
-- Pickup me **us route ka pehle se aaya hua load** (area-wise sab dukaandaaron ka open orders) pehle se bhara dikhta hai. Pickup full hote hi **FULL** stamp + **naya Pickup #2** aata hai.
-- Dukaandaar ko address/area nahi poochha jata: **Confirm Order** dabate hi order ho jata hai (COD), order me area/route/bori/pickup no. save hota hai. Order ke baad pickup gaadi nikalti hai.
-- **Admin (/avinash)**: `Dukaandaar` (naam, mobile, address, area), `Area & Routes` (route capacity = ek pickup me kitni bori, area ko route se jodna), `Pickup Planner` (route-wise live load + Dispatch), Product me `Pickup load units`.
-- Order **Shipped** hote hi wo pickup load se hat jata hai (open = Pending/Accepted/Packed).
-
----
-
-## ✨ Features Implemented
-
-### 🛍️ Customer Website
-- ✅ **Responsive product grid** — 2 columns on mobile, auto-fit on desktop (matches reference image)
-- ✅ **Auto discount %** badge — calculates from MRP & Selling Price (e.g. "7% OFF")
-- ✅ **Loved by counter** — shows as `1k`, `2k`, `1.5k` (real number stored in DB; formatted display)
-- ✅ **Heart toggle** — login required, real DB tracking via `product_loves` table
-- ✅ **Bulk Order WhatsApp** — works for in-stock AND out-of-stock products
-- ✅ **Out of Stock** state with disabled button
-- ✅ **Phone OTP login** with welcome popup, logo, "Welcome to Satyam Gold"
-  - First-time users → Name registration step
-  - Returning users → Auto-login with saved data + order history
-- ✅ **Real Add-to-Cart drawer** with qty +/-, remove, total
-- ✅ **Real e-commerce Checkout** — Name, Phone, Alt Phone, Address, Pincode, Ward No.
-  - Saves customer's default address → next time auto-filled
-  - "Use saved address" checkbox
-  - COD active; Cashfree placeholder ready
-- ✅ **Order Tracking page** with animated step-by-step tracker
-  - Pending → Accepted → Packed → Shipped → Out for Delivery → Delivered
-  - Track by order number, OR view all orders after login
-- ✅ **Profile page** — Edit name, email, default address
-- ✅ **Hero slider** — auto-rotating, dots navigation
-- ✅ **WhatsApp floating button**
-- ✅ **Contact form** with DB storage
-- ✅ **Footer** with all policy links and social icons
-
-### 🛡️ Admin Panel
-- ✅ **Dashboard** with KPIs (Total Orders, Pending, Revenue, Customers) + Recent Orders
-- ✅ **Orders Management**
-  - Filter by status, search by phone/order #
-  - View full order details
-  - **Update status** (Pending / Accepted / Rejected / Packed / Shipped / Out for Delivery / Delivered / Cancelled)
-  - Add admin notes
-- ✅ **Products CRUD**
-  - **MRP (Print Price) + Selling Price fields** → discount % auto-calculated
-  - **Loved by base count** field (1500 → "1.5k" displayed)
-  - In-stock toggle, sort order, image URL
-- ✅ **Customers** list with order count + total spent
-- ✅ **Hero Slides** CRUD (image, title, subtitle, button text/link, sort, active)
-- ✅ **Policy Pages editor** (HTML editor for all 7 legal pages)
-- ✅ **Site Settings**
-  - Branding: Logo, site name, hero tagline, footer text
-  - Contact: Phone, WhatsApp, Email, Address, Legal Entity Name
-  - Social links: Facebook, Instagram, YouTube, WhatsApp Chat URL
-  - **Cashfree gateway** keys (App ID, Secret, Mode TEST/PROD)
-- ✅ **Contact Messages** inbox
-- ✅ **Change Username/Password**
-
-### 📄 Legal & Policy Pages (all linked, all editable from admin)
-- `/pages/privacy.html` — Privacy Policy
-- `/pages/terms.html` — Terms & Conditions
-- `/pages/return.html` — Return Policy
-- `/pages/refund.html` — Refund and Cancellation Policy
-- `/pages/shipping.html` — Shipping Policy
-- `/pages/about.html` — About Us *(includes Legal Entity Name: Satyam Gold is a brand owned and operated by Satyam Food Product)*
-- `/pages/contact.html` — Contact Us *(8252487551, Vidhyadhar, Khagaria 851204)*
-
-These are **WhatsApp / Meta compliant** — all required pages with editable HTML content.
-
----
-
-## 🗂️ Database Schema (Supabase)
-
-| Table | Purpose |
-|-------|---------|
-| `site_settings` | Logo, colors, contact info, social links, Cashfree keys |
-| `admin_users` | Admin login credentials |
-| `products` | Catalog with MRP, price, stock, loved_by counters |
-| `customers` | User profiles (phone, name, default address) |
-| `product_loves` | Tracks which user loved which product |
-| `orders` | All orders with items JSONB, status, payment |
-| `hero_slides` | Homepage slider |
-| `otp_codes` | Temporary OTP storage for login |
-| `contact_messages` | Contact form submissions |
-| `policy_pages` | Privacy/Terms/Returns/etc HTML content |
-
-All tables have **RLS enabled** with policies allowing the anon key to read/write (since this is a single-tenant admin-managed system).
-
----
-
-## 💳 Payment Gateway
-
-- ✅ **COD (Cash on Delivery)** — Fully working
-- 🔧 **Cashfree** — Keys can be saved in admin panel. Live activation requires a Supabase Edge Function (recommended for security — secret key must not be exposed in frontend). Skeleton ready in admin → Settings → Payment Gateway.
-
-To activate Cashfree live: deploy a Supabase Edge Function that creates payment orders using your secret key, and update the checkout flow to call it.
-
----
-
-## 🔐 OTP Login Note
-
-Currently OTP is generated in-browser and stored in Supabase (visible in console + toast for testing). To make it real SMS:
-1. Create a Supabase Edge Function that calls MSG91 / Cashfree SMS / Twilio
-2. Replace the `sendOTP` function in `public/js/auth.js` to call your Edge Function instead
-
-The verification flow already uses real Supabase storage and works end-to-end.
-
----
-
-## 🎨 Mobile Responsive
-
-The product grid shows **2 columns on mobile** (matching your reference image) and auto-fits on desktop. Tested down to 380px viewport width.
-
----
-
-## 📞 Contact (Site)
-
-- **Phone**: 8252487551
-- **Address**: Vidhyadhar, Khagaria 851204
-- **Email**: info.satyamgold@gmail.com (editable in admin)
-
----
-
-## 🛠️ Tech Stack
-
-- **Frontend**: Vanilla HTML / CSS / JavaScript (no framework needed — fast & lightweight)
-- **Backend**: Supabase (PostgreSQL + Auth + RLS + REST API via supabase-js)
-- **Hosting**: Any static host (Netlify, Vercel, Cloudflare Pages, GitHub Pages)
-- **Auth**: Custom Phone OTP via Supabase tables
-
----
-
-## 📦 Deployment
-
-This is a **pure static site**, deploy `public/` folder to any host:
-
-```bash
-# Cloudflare Pages
-npx wrangler pages deploy public
-
-# Netlify
-netlify deploy --prod --dir=public
-
-# Vercel
-vercel --prod public
-
-# GitHub Pages
-# Just push and enable Pages on /public folder
+```text
+\password satyam_app
 ```
 
----
+Use a new random password from a password manager. Alternatively set the password in your private database management UI. Restrict this role in `pg_hba.conf` to this database and the approved Hyperdrive connection path, using TLS and SCRAM. Do not open the port to everyone.
 
-## 📝 Changelog v2.0 (Major Rewrite)
+3. Refresh Adminer. In the DB dropdown select **satyam_website** (not postgres). Verify `SELECT current_database();`. Stay logged in as owner. Import `postgres/satyam_website.sql` once using Import → choose file → Execute, or paste the complete file into SQL command. It creates tables, a statement view, indexes, restricted grants, sample catalog and public settings. It will refuse to initialize in another database or on top of existing orders. It does not copy old data.
+4. Verify `SELECT count(*) FROM public.products;`. Inspect the sample inventory, prices, availability and settings. Before going live, separately export and reconcile any existing catalog, shopkeepers, customers, orders and receipts. Use a staging copy, preserve IDs, set sequences after import and avoid duplicating seeds. Do not import legacy passwords, secret settings, sessions, public policies or old auth functions. Revoke old access after migration. Schedule encrypted backups and test restore.
 
-- 🔥 **Migrated from Cloudflare D1 → Supabase** (as requested)
-- 🔥 **Removed all Cloudflare Functions / Wrangler dependencies**
-- 🆕 Built complete admin panel with all CRUD operations
-- 🆕 Real OTP login flow with name registration + login history
-- 🆕 Real e-commerce checkout with saved addresses
-- 🆕 Order tracking with animated status flow
-- 🆕 7 policy pages — all editable from admin
-- 🆕 Auto discount % calculation
-- 🆕 Loved-by counter with 1k/2k formatting
-- 🆕 Mobile responsive product grid (matches reference design)
-- 🆕 Cashfree gateway placeholder + COD working
-- 🆕 Logo, branding, footer all editable from admin
+## 2. Cloudflare Pages via GitHub
 
----
+- In Cloudflare create a **Hyperdrive** configuration pointing to the PostgreSQL service, NOT the Adminer URL/port. Use the provider's PostgreSQL hostname, actual DB port (usually 5432), database `satyam_website`, role `satyam_app`, its password and TLS with server certificate/hostname verification. For private networks configure Cloudflare Tunnel/private connectivity supported by Hyperdrive. Turn **query caching off** for current sessions, payments and stock. Test connection.
+- Workers & Pages → Create → **Pages** → Connect to Git → `gcpmsk/Food-new-web`, branch `main`. Framework: None. Root: repository root. Build command: `npm run build`. Output: `public`. Keep the `functions` and `server` folders outside `public`. Do not use a static-only upload or the old http-server command.
+- Pages → Settings → Functions/Runtime: compatibility date `2025-09-01` or later and compatibility flag `nodejs_compat`. Settings → Bindings → Hyperdrive → select the config, binding name exactly `HYPERDRIVE`. This is a binding, not a text variable or URL. Configure **Production** only. Use a separate database and secrets for previews, or disable previews. Do not expose production secrets to untrusted commits. If creating Pages requires an initial deployment, finish setup and redeploy before pointing the domain at it.
+- Variables and Secrets → add the entries below. Use **Encrypt/Secret** for each secret. Only the node version is plaintext. No database password, admin password, provider token or `.env` in Git, frontend settings or public assets.
 
-© 2026 Satyam Gold — Brand owned and operated by Satyam Food Product.
+| Name | Type | Value |
+|---|---|---|
+| NODE_VERSION | Variable | 22.23.1 or a supported newer Node 22 release |
+| ADMIN_USER | Secret | Unique admin login |
+| ADMIN_PASSWORD | Secret | New password-manager password, 20+ characters |
+| TWILIO_ACCOUNT_SID | Secret | Twilio account SID (AC…) |
+| TWILIO_AUTH_TOKEN | Secret | Twilio account auth token |
+| TWILIO_VERIFY_SID | Secret | Verify service SID (VA…), not a phone-number SID |
 
-## 🚚 Area-wise Pickup (v3.1)
-- **Area-wise load**: same area ke pehle dukaandaar ka maal pickup me pehle se dikhta hai, naya order uske upar load hota hai.
-- **Admin > Area & Routes**: har area ya to **"Apna alag pickup"** (alag capacity `own_capacity`) ho sakta hai, ya kisi **Route** se jud sakta hai (5-6 areas ka ek shared pickup).
-- **Privacy**: dukaandaar ko sirf apna area/count dikhta hai, dusre area ke naam nahi. Admin ko sab dikhta hai.
-- **Overflow**: pickup full hone par order automatically Pickup #2 me jata hai.
-- **Dukaandaar card**: BULK ORDER (WhatsApp) hata diya; uski jagah quantity stepper (+/-) aur +5/+10/+20/+50 chips + "ADD n BORI".
-- **SQL**: Supabase SQL Editor me `supabase/pickup_update.sql` run karein (`areas.own_capacity` column ke liye zaroori).
+Create a Twilio Verify service, enable SMS to India and complete the sender/regulatory requirements. Use provider fraud controls, spending alerts and SMS limits. Trial accounts may require pre-verified recipients. SMS charges apply. There is no manual OTP bypass. Phone sign-in uses one SMS verification; Khata does not request a second OTP.
+
+Save settings and redeploy `main`. Check Pages Functions build logs. Use HTTPS only. Configure Cloudflare rate limiting for `/api` with allowances for storefront requests. Do not cache `/api`. Protect Cloudflare/GitHub with MFA, review production commits and restrict admin access. Changing `ADMIN_PASSWORD` and redeploying invalidates existing admin sessions. A custom Pages deployment does not inherit Genspark Hosted access rules.
+
+## 3. Store operation
+
+- Open `/avinash/`. Add routes and areas first, then Dukaandaar → Add, enter a unique ten-digit Indian phone number, select area and mark Active. Admin credentials are changed only in Cloudflare, not in the site settings.
+- On the store press Login → enter mobile → enter SMS code on the same page. Active shopkeepers get the pickup and My Khata. Regular customers have their own order history but no Khata. Disabling a shop stops statement access on the next API request; refresh the page to refresh the menu. A phone is the account identifier, so reconcile historical records before changing or reassigning numbers.
+- Admin → Orders → open a shop order → Amount received + unique receipt reference → Payment jama karein. Record only money actually received. Duplicate receipt numbers and payments above the balance are rejected. Save other status edits separately. Delivery by itself is not payment. Paid orders need reconciliation before cancellation; refunds are not automated. Khata totals exclude rejected/cancelled/refunded orders and include open COD orders. Reopen the statement to refresh it.
+- Confirm a small real order and payment in staging before accepting live orders. Verify retail vs shopkeeper behavior, login/logout, history, order totals, route capacity and partial payments. On a phone the store uses the same 1024px canvas as a tablet; pinch zoom remains available.
+
+## Development
+
+Node 22, `npm ci`, `npm test`, `npm run build`. Tests run a disposable embedded PostgreSQL database with mock SMS; no production credentials are used. `npm run dev` requires a local test Hyperdrive binding and local-only credentials. For a Pages Functions compilation check use `npx wrangler pages functions build --compatibility-date=2025-09-01 --compatibility-flags=nodejs_compat --outfile=.cache/api.js`. Do not publish the repository root.
