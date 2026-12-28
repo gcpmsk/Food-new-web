@@ -31,12 +31,18 @@ test('Guest and retail menus hide My Khata; shopkeeper sees statement and bori p
   await w.renderHeader();
   assert.equal(d.querySelector('#khataBtn').textContent, 'My Khata');
   const card = d.createElement('div');
-  w.SG.getCart = () => [{ id: 1, qty: 9 }];
+  w.SG.setCart([{ id: 1, qty: 9 }]);
   card.innerHTML = w.SGPickup.shopActionsHTML({ id: 1, price: 50 });
   w.SGPickup.handleQty('q-chip', card, card.querySelector('[data-n="10"]'));
-  assert.equal(card.querySelector('.pk-preview b').textContent, '20');
-  w.SGPickup.resetQty(card);
-  assert.equal(w.SGPickup.cardQty(card), 1);
+  assert.equal(w.SG.cartCount(), 19);
+  w.SGPickup.handleQty('q-dec', card);
+  assert.equal(w.SG.cartCount(), 18);
+  w.SGPickup.handleQty('q-reset', card);
+  assert.equal(w.SG.cartCount(), 0);
+  w.SGPickup.handleQty('q-chip', card, card.querySelector('[data-n="20"]'));
+  w.SGPickup.handleQty('q-inc', card);
+  assert.equal(w.SG.cartCount(), 21);
+  assert.equal(w.SG.cartTotal(), 1050);
   w.renderKhata(card, [
     { order_number: 'SG-1', total: 100, paid: 25.25 },
     { order_number: 'SG-2', total: 100, paid: 0, excluded: true },

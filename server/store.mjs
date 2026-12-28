@@ -1,5 +1,5 @@
 import { checkout, manage } from './orders.mjs';
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 import { AppError, check, text } from './validation.mjs';
 const hash = (s) => createHash('sha256').update(s).digest();
@@ -9,22 +9,40 @@ const settings =
     ' ',
   );
 
-async function verifySMS(env, phone, code) {
-  const { TWILIO_ACCOUNT_SID: sid, TWILIO_AUTH_TOKEN: secret, TWILIO_VERIFY_SID: service } = env;
-  check(sid && secret && service, 'SMS setup pending', 503);
-  const body = new URLSearchParams({ To: '+91' + phone, ...(code ? { Code: code } : { Channel: 'sms' }) });
-  const url = `https://verify.twilio.com/v2/Services/${service}/${code ? 'VerificationCheck' : 'Verifications'}`;
-  const response = await fetch(url, {
+async function verifiedPhone(env, token) {
+  check(env.PHONE_EMAIL_CLIENT_ID, 'Phone.Email setup pending', 503);
+  check(typeof token === 'string' && token.length > 0 && token.length < 4096, 'Invalid verification');
+  const body = new FormData();
+  body.set('client_id', env.PHONE_EMAIL_CLIENT_ID);
+  body.set('access_token', token);
+  const response = await fetch('https://eapi.phone.email/getuser', {
     method: 'POST',
-    headers: { Authorization: 'Basic ' + btoa(sid + ':' + secret) },
     body,
+    redirect: 'error',
     signal: AbortSignal.timeout(10000),
   });
+  check(response.ok, 'Phone verification failed');
   const result = await response.json();
+  const phone = String(result.phone_no);
   check(
-    response.ok && result.status === (code ? 'approved' : 'pending'),
-    code ? 'Invalid or expired OTP' : 'SMS could not be sent. Please retry later.',
+    Number(result.status) === 200 &&
+      /^\+?91$/.test(String(result.country_code)) &&
+      /^[6-9]\d{9}$/.test(phone),
+    'Please verify an Indian mobile number',
   );
+  return phone;
+}
+
+// Web Crypto performs password stretching; a separate Cloudflare secret peppers the verifier.
+async function derive(password, salt, pepper) {
+  const bytes = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', bytes.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: bytes.encode(salt), iterations: 100000, hash: 'SHA-256' },
+    key,
+    256,
+  );
+  return createHmac('sha256', pepper).update(new Uint8Array(bits)).digest('hex');
 }
 
 export async function store(db, input, env, headers, out) {
@@ -60,7 +78,42 @@ export async function store(db, input, env, headers, out) {
     ?.split(/;\s*/)
     .find((s) => s.startsWith(cookie + '='))
     ?.slice(cookie.length + 1);
-  const digest = (t) => hash(t + (admin ? env.ADMIN_PASSWORD : '')).toString('hex');
+  const digest = (t) => hash(t + (admin ? env.ADMIN_PEPPER : '')).toString('hex');
+  async function checkAdmin(password, setupCode) {
+    check(env.ADMIN_PEPPER?.length >= 32 && env.ADMIN_USER, 'Admin setup pending', 503);
+    check(typeof password === 'string' && password.length <= 200, 'Invalid credentials');
+    const record = await one('select * from admin_credential where singleton for update');
+    if (record) {
+      const actual = await derive(password, record.salt, env.ADMIN_PEPPER);
+      check(timingSafeEqual(hash(actual), hash(record.verifier)), 'Invalid credentials');
+    } else {
+      check(
+        env.ADMIN_PASSWORD && timingSafeEqual(hash(password), hash(env.ADMIN_PASSWORD)),
+        'Invalid credentials',
+      );
+      if (password.length < 20)
+        check(
+          typeof setupCode === 'string' &&
+            env.ADMIN_SETUP_CODE?.length >= 24 &&
+            timingSafeEqual(hash(setupCode), hash(env.ADMIN_SETUP_CODE)),
+          'Enter your private setup code',
+        );
+    }
+    return record;
+  }
+  async function savePassword(password, old) {
+    check(
+      typeof password === 'string' && password.length >= 20 && password.length <= 200 && password !== old,
+      'Choose a different password, 20 to 200 characters',
+    );
+    const salt = randomBytes(24).toString('hex');
+    const verifier = await derive(password, salt, env.ADMIN_PEPPER);
+    await rows(
+      `insert into admin_credential(salt,verifier) values($1,$2) on conflict(singleton) do update set salt=$1,verifier=$2,updated_at=now()`,
+      [salt, verifier],
+    );
+    await rows('delete from web_sessions where admin');
+  }
   function setCookie(value, seconds) {
     out.set(
       'Set-Cookie',
@@ -112,17 +165,16 @@ export async function store(db, input, env, headers, out) {
       ]);
       return true;
     }
-    case 'send':
+    case 'phone.config':
+      check(env.PHONE_EMAIL_CLIENT_ID, 'Phone.Email setup pending', 503);
+      return { clientId: env.PHONE_EMAIL_CLIENT_ID };
     case 'verify': {
-      const phone = text(v.phone, 10);
-      check(/^[6-9]\d{9}$/.test(phone), 'Enter a valid mobile number');
-      const send = action === 'send';
-      await limit(action + ip, send ? 8 : 20);
-      await limit(action + phone, send ? 3 : 7);
-      if (send) await limit('sms' + phone, 1, 60);
-      else check(typeof v.code === 'string' && /^\d{4,10}$/.test(v.code), 'Invalid OTP');
-      await verifySMS(env, phone, send ? null : v.code);
-      if (send) return true;
+      await limit('verify' + ip, 20);
+      const phone = await verifiedPhone(env, v.token);
+      const used = await db.query('insert into phone_login_used(digest) values($1) on conflict do nothing', [
+        hash(v.token).toString('hex'),
+      ]);
+      check((used.rowCount ?? used.affectedRows) === 1, 'Please verify again');
       await rows(
         `insert into customers(phone,name) values($1,(select coalesce(nullif(owner_name,''),shop_name) from shopkeepers where active and phone=$1))
         on conflict(phone) do update set last_login=now()`,
@@ -133,17 +185,17 @@ export async function store(db, input, env, headers, out) {
     }
     case 'admin.login':
       await limit('admin' + ip, 8);
-      check(
-        env.ADMIN_USER &&
-          env.ADMIN_PASSWORD?.length >= 20 &&
-          typeof v.password === 'string' &&
-          timingSafeEqual(hash(v.password), hash(env.ADMIN_PASSWORD)) &&
-          v.username === env.ADMIN_USER,
-        'Invalid credentials',
-        401,
-      );
-      await issue(null);
-      return true;
+      check(v.username === env.ADMIN_USER, 'Invalid credentials');
+      return transaction(async () => {
+        await rows('select pg_advisory_xact_lock(921, 100)');
+        const saved = await checkAdmin(v.password, v.setupCode);
+        if (!saved && v.password.length < 20) {
+          if (!v.newPassword) return { setup: true };
+          await savePassword(v.newPassword, v.password);
+        }
+        await issue(null);
+        return { ok: true };
+      });
     case 'logout':
     case 'admin.logout':
       if (token) await rows('delete from web_sessions where digest=$1', [digest(token)]);
@@ -159,6 +211,16 @@ export async function store(db, input, env, headers, out) {
   if (action === 'session') return session ? profile(session.phone) : null;
   if (action === 'admin.session') return !!session;
   check(session, 'Please login again', 401);
+  if (action === 'admin.password') {
+    await limit('password' + ip, 6);
+    return transaction(async () => {
+      await rows('select pg_advisory_xact_lock(921, 100)');
+      await checkAdmin(v.current);
+      await savePassword(v.newPassword, v.current);
+      setCookie('', 0);
+      return true;
+    });
+  }
   if (admin) return manage(input, { one, rows, transaction }, settings);
   const phone = session.phone;
   switch (action) {

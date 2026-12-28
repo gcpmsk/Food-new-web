@@ -35,7 +35,10 @@ async function tryLogin() {
   const p = document.getElementById('adPass').value;
   if (!u || !p) { toast('Enter username & password', 'error'); return; }
 
-  const {error}=await api('admin.login',{values:{username:u,password:p}});
+  const {data,error}=await api('admin.login',{values:{username:u,password:p,setupCode:document.getElementById('setupCode').value,newPassword:document.getElementById('firstPassword').value}});
+  if(data?.setup){document.getElementById('setupFields').open=true;return toast('Choose a new password before signing in','error');}
+  document.getElementById('setupCode').value='';
+  document.getElementById('firstPassword').value='';
   document.getElementById('adPass').value='';
   if(error) return toast(error.message,'error');
   showAdmin();
@@ -55,6 +58,14 @@ function showAdmin() {
 
 document.addEventListener('DOMContentLoaded', () => {
   api('admin.session').then(({data})=>{ if(data) showAdmin(); });
+  document.getElementById('changePassword').onsubmit=async e=>{
+    e.preventDefault();
+    const [current,next,confirm]=e.target.querySelectorAll('input');
+    if(next.value!==confirm.value) return toast('Passwords do not match','error');
+    const {error}=await api('admin.password',{values:{current:current.value,newPassword:next.value}});
+    if(error) return toast(error.message,'error');
+    e.target.reset(); location.reload();
+  };
   document.getElementById('adLogin').onclick = tryLogin;
   document.getElementById('adPass').addEventListener('keypress', e => { if (e.key === 'Enter') tryLogin(); });
   document.getElementById('adLogout').onclick = logoutAdmin;
@@ -493,17 +504,6 @@ window.savePage = async function (key) {
 // ============================================================
 // SETTINGS
 // ============================================================
-const SG_DEFAULT_FAVICON = 'https://res.cloudinary.com/diqgc11ir/image/upload/v1797949549/Gemini_Generated_Image_8b08f173ffa8790c_wcwtvc.png';
-function applyAdminFavicon(url) {
-  url = (url || '').trim() || SG_DEFAULT_FAVICON;
-  try { localStorage.setItem('sg_favicon', url); } catch (e) {}
-  document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]').forEach(l => l.remove());
-  ['icon', 'apple-touch-icon'].forEach(rel => {
-    const l = document.createElement('link');
-    l.rel = rel; l.href = url.startsWith('data:') ? url : url + (url.includes('?') ? '&' : '?') + 'v=' + Date.now();
-    document.head.appendChild(l);
-  });
-}
 async function loadSettings() {
   const { data } = await api('settings');
   const map = {};
@@ -521,7 +521,7 @@ async function loadSettings() {
   v('setAddr', map.business_address);
   v('setGSTIN', (map.gstin || '').trim() || '10DWFPD7233G1Z1');
   v('setFavicon', map.favicon_url || 'https://res.cloudinary.com/diqgc11ir/image/upload/v1797949549/Gemini_Generated_Image_8b08f173ffa8790c_wcwtvc.png');
-  applyAdminFavicon(map.favicon_url);
+
   const fp = document.getElementById('faviconPreview');
   if (fp) fp.innerHTML = (map.favicon_url || 'https://res.cloudinary.com/diqgc11ir/image/upload/v1797949549/Gemini_Generated_Image_8b08f173ffa8790c_wcwtvc.png') ? `<img src="${map.favicon_url || 'https://res.cloudinary.com/diqgc11ir/image/upload/v1797949549/Gemini_Generated_Image_8b08f173ffa8790c_wcwtvc.png'}" style="height:32px;width:32px;border:1px solid #e5e7eb;padding:2px;border-radius:6px">` : '';
   v('setLegal', map.legal_entity);
@@ -540,19 +540,24 @@ async function loadSettings() {
     : '';
 }
 
-document.addEventListener('change', e => {
-  if (e.target && e.target.id === 'setFaviconFile') {
-    const file = e.target.files[0];
-    if (!file) return;
-    if (file.size > 300 * 1024) { toast('Favicon 300KB se chhota hona chahiye', 'error'); e.target.value = ''; return; }
-    const r = new FileReader();
-    r.onload = () => {
-      document.getElementById('setFavicon').value = r.result;
-      document.getElementById('faviconPreview').innerHTML = `<img src="${r.result}" style="height:32px;width:32px;border:1px solid #e5e7eb;padding:2px;border-radius:6px">`;
-      toast('Favicon ready - ab "Save Settings" dabayein', 'success');
-    };
-    r.readAsDataURL(file);
-  }
+document.addEventListener('change',async e=>{
+  const icon=e.target.id==='setFaviconFile';
+  if(!icon && e.target.id!=='logoFile')return;
+  const file=e.target.files[0]; if(!file)return;
+  try {
+    if(file.size>2097152 || !['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('Select PNG/JPG/WebP under 2MB');
+    const image=await createImageBitmap(file);
+    if(icon && (image.width!==image.height || image.width<96))throw Error('Choose a square icon, minimum 96×96');
+    const canvas=document.createElement('canvas');
+    const scale=Math.min(1,(icon?192:512)/Math.max(image.width,image.height));
+    canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale);
+    canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);image.close();
+    const url=canvas.toDataURL('image/png');
+    document.getElementById(icon?'setFavicon':'setLogo').value=url;
+    const preview=new Image();preview.src=url;preview.height=48;
+    document.getElementById(icon?'faviconPreview':'logoPreview').replaceChildren(preview);
+    toast('Ready. Save All Settings dabayein','success');
+  }catch(err){toast(err.message,'error');}finally{e.target.value='';}
 });
 
 window.saveSettings = async function () {
@@ -626,12 +631,7 @@ window.recordPayment = async function(id) {
   await loadOrders();
 };
 
-// Apply saved favicon on admin load (without opening Settings tab)
-(async function initAdminFavicon() {
-  try {
-    const c = localStorage.getItem('sg_favicon');
-    if (c) applyAdminFavicon(c); else applyAdminFavicon('');
-    const {data}=await api('settings');
-    applyAdminFavicon(data?.find(x=>x.setting_key==='favicon_url')?.setting_value);
-  } catch (e) {}
-})();
+api('settings').then(({data})=>{
+  const logo=data?.find(row=>row.setting_key==='site_logo')?.setting_value;
+  if(logo) document.querySelectorAll('.login-logo,.logo img').forEach(img=>img.src=logo);
+});

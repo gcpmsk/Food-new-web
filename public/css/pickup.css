@@ -326,3 +326,28 @@
   .pk-mini {width:58vw;max-width:620px}
   .pk-mini-top,.pk-mini-top .go {font-size:18px}
 }
+
+/* Keep tyre centres, metal chassis and mudguards aligned as the bed scales. */
+.pk-truck {container-type:inline-size;--cab:clamp(96px,30cqw,192px)}
+.pk-truck .pk-body {padding-bottom:calc(var(--cab)*.14)!important;filter:drop-shadow(0 3px 2px #17253b30)}
+.pk-body::before {content:'';position:absolute;bottom:0;left:3%;right:1%;height:9px;background:#1e293b66;border-radius:50%;filter:blur(3px)}
+.pk-truck .pk-cab {width:var(--cab);margin-bottom:calc(var(--cab)*-.045)}
+.pk-wheel {width:calc(var(--cab)*.29);height:auto;aspect-ratio:1;bottom:0;border:3px solid #141c24;
+ background:radial-gradient(circle,#313944 0 12%,#dce2eb 13% 19%,transparent 20% 38%,#c6ccd2 39% 47%,#161d24 48% 55%,#333b44 56% 69%,transparent 70%),repeating-conic-gradient(#17212b 0 18deg,#a5aeb9 19deg 45deg);
+ box-shadow:inset 0 2px 2px #fff4,0 1px 2px #0009}
+.pk-wheel.w2 {right:calc(var(--cab)*.165)}
+.pk-bed {border-radius:4px;border:3px solid #64717c;border-top:0;border-bottom:calc(var(--cab)*.09) solid #283544;padding:8px 6px 4px;
+ background:repeating-linear-gradient(90deg,#33415555 0 3px,transparent 4px 15%),linear-gradient(#fff2,#64748b45)}
+.pk-bed::before {content:'';position:absolute;bottom:calc(var(--cab)*-.055);height:calc(var(--cab)*.085);left:-4px;right:0;z-index:3;
+ background:linear-gradient(90deg,#b62017 0 3%,transparent 3% 95%,#df8b21 95%),linear-gradient(#e7edf2,#909da9 45%,#b82d21 46% 65%,#dfe5eb 66%,#7b8792);box-shadow:0 2px 2px #16253788}
+.pk-truck .pk-slot {border:0;background:transparent}
+.pk-truck .pk-sack {background:repeating-linear-gradient(35deg,#66360a0d 0 1px,transparent 1px 3px),linear-gradient(100deg,#a98054,#eed6a7 17%,#fff2cc 40%,#dfc193 79%,#997142);border:1px solid #96724788;box-shadow:inset 0 -3px 4px #80552355,1px 2px 3px #24100045}
+.pk-sack.mine i {box-shadow:inset 3px 0 4px #0003,inset -2px 0 3px #0003}
+.pk-truck .pk-smoke {right:auto;left:calc(-230%);background:#947a55;bottom:-4px}
+.pk-truck.driving .pk-smoke {animation:pkDust .75s linear infinite}
+@keyframes pkDust {0%{opacity:.55}100%{transform:translate(-42px,-12px) scale(4);opacity:0}}
+.pk-truck .pk-road {background:linear-gradient(#2c353e,#53636b 45%,#313a44);height:13px}
+.pk-truck .pk-road::after {top:6px}
+.pk-preview span {font-weight:600;color:#11714e}
+.pk-preview button {min-height:32px}
+@media (pointer:coarse) { .pk-preview button {min-height:48px;padding-inline:12px} }

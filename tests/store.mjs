@@ -10,17 +10,20 @@ test('Satyam database, active-shop statement, COD pickup, payments and logout', 
   const sql = readFileSync('postgres/satyam_website.sql', 'utf8');
   await db.exec('create role satyam_app login;');
   await db.exec(sql.replaceAll('satyam_website', 'postgres'));
+  await db.exec(readFileSync('postgres/upgrade_login.sql', 'utf8').replaceAll('satyam_website', 'postgres'));
   await db.exec('set role satyam_app');
   const env = {
     ADMIN_USER: 'test',
-    ADMIN_PASSWORD: crypto.randomUUID(),
-    TWILIO_ACCOUNT_SID: 'test',
-    TWILIO_AUTH_TOKEN: 'fake',
-    TWILIO_VERIFY_SID: 'test',
+    ADMIN_PASSWORD: 'short',
+    ADMIN_SETUP_CODE: crypto.randomUUID(),
+    ADMIN_PEPPER: crypto.randomUUID(),
+    PHONE_EMAIL_CLIENT_ID: 'fixture',
   };
-  t.mock.method(globalThis, 'fetch', async (_, request) =>
-    Response.json({ status: request.body.has('Code') ? 'approved' : 'pending' }),
-  );
+  t.mock.method(globalThis, 'fetch', async (url, request) => {
+    assert.equal(url, 'https://eapi.phone.email/getuser');
+    assert.equal(request.body.get('client_id'), 'fixture');
+    return Response.json({ status: 200, country_code: '+91', phone_no: phone });
+  });
   function client() {
     const headers = new Headers();
     return async (action, params = {}) => {
@@ -33,9 +36,20 @@ test('Satyam database, active-shop statement, COD pickup, payments and logout', 
   const admin = client(),
     user = client();
   const phone = '9000000001';
-  await admin('admin.login', { values: { username: env.ADMIN_USER, password: env.ADMIN_PASSWORD } });
-  await user('send', { values: { phone } });
-  await user('verify', { values: { phone, code: '123456' } });
+  const first = crypto.randomUUID();
+  await admin('admin.login', {
+    values: {
+      username: env.ADMIN_USER,
+      password: env.ADMIN_PASSWORD,
+      setupCode: env.ADMIN_SETUP_CODE,
+      newPassword: first,
+    },
+  });
+  const password = crypto.randomUUID();
+  await admin('admin.password', { values: { current: first, newPassword: password } });
+  assert.equal(await admin('admin.session'), false);
+  await admin('admin.login', { values: { username: env.ADMIN_USER, password } });
+  await user('verify', { values: { token: 'mock-verification' } });
   assert.equal((await user('session')).shop, null);
   await assert.rejects(user('khata'), /Active shopkeeper/);
   const product = (await user('products')).find((p) => p.in_stock);

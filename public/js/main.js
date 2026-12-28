@@ -330,8 +330,7 @@ async function onProductClick(e) {
   if (action === 'add' || action === 'buy') {
     const btn = e.target.closest('[data-action]');
     if (window.SGPickup) {
-      const ok = await SGPickup.addProduct(product, btn, action === 'buy', SGPickup.cardQty(card));
-      if (ok) SGPickup.resetQty(card);
+      await SGPickup.addProduct(product, btn, action === 'buy', 1);
     }
     else if (!SG.getCustomer()) { SG.toast('Pehle login kijiye', 'info'); openLoginModal(); }
     else { SG.addToCart(product, 1); SG.toast('Added to cart', 'success'); if (action === 'buy') openCheckout(); }

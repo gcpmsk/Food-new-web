@@ -277,4 +277,13 @@ GRANT SELECT,UPDATE ON policy_pages TO satyam_app;
 GRANT SELECT,INSERT ON receipts,contact_messages TO satyam_app;
 GRANT SELECT ON shop_statement TO satyam_app;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO satyam_app;
+CREATE TABLE IF NOT EXISTS admin_credential (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
+  salt text NOT NULL, verifier text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS phone_login_used (
+  digest text PRIMARY KEY, used_at timestamptz NOT NULL DEFAULT now()
+);
+GRANT SELECT,INSERT,UPDATE ON admin_credential TO satyam_app;
+GRANT INSERT ON phone_login_used TO satyam_app;
 COMMIT;

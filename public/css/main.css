@@ -802,3 +802,20 @@ body.fest-eid, body.fest-tiranga, body.fest-newyear, body.fest-rakhi {
   .khata input,.khata .sg-btn {padding:20px}
   .khata form {gap:24px}
 }
+.sg-login iframe {width:100%;height:min(63dvh,620px);border:0;border-radius:16px;background:white;margin:10px 0}
+.sg-login section p {font-size:14px;color:#475569;line-height:1.5}
+.sg-login section>button {width:100%}
+@media(pointer:coarse) and (max-width:1100px){
+  .sg-login.khata {width:min(94vw,830px)}
+  .sg-login iframe {height:min(66dvh,920px)}
+  .sg-login section p {font-size:21px}
+}
+
+@media (pointer:coarse) and (max-width:1100px) {
+  .sg-header-inner {flex-wrap:nowrap}
+  .sg-header-inner .sg-nav {justify-content:flex-end;gap:4px}
+  .sg-header-inner .sg-nav a,.sg-header-inner .sg-nav button {font-size:16px;padding:15px 8px}
+  .sg-card .pk-qty + .actions {display:grid;grid-template-columns:1fr 1fr}
+  .sg-card .pk-qty + .actions button {min-width:0;padding-inline:4px}
+  .sg-section {scroll-margin-top:118px}
+}

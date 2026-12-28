@@ -58,16 +58,31 @@
   }
 
   // ---------- SVGs ----------
-  const CAB_SVG = `<svg viewBox="0 0 100 62" aria-hidden="true">
-    <path d="M0 4h42l17 24h30q9 0 9 9v23H0z" fill="#fff" stroke="#94a3b8" stroke-width="1.6"/>
-    <path d="M8 10h31l13 18H8z" fill="#7dd3fc" stroke="#475569" stroke-width="1"/>
-    <path d="M30 10v18" stroke="#64748b" stroke-width="1"/>
-    <rect x="0" y="40" width="98" height="4" fill="#ef4444"/>
-    <text x="9" y="55" font-size="9" font-weight="800" fill="#dc2626" font-family="Arial,sans-serif" letter-spacing="1">SATYAM</text>
-    <rect x="62" y="31" width="16" height="3" rx="1.5" fill="#94a3b8"/>
-    <circle cx="93" cy="35" r="3.6" fill="#fde047" stroke="#a16207"/>
-    <rect x="86" y="52" width="14" height="7" rx="2" fill="#1f2937"/>
-  </svg>`;
+  // Local gradient IDs keep multiple simultaneous trucks independent.
+  let vehicleId=0;
+  function cabSVG(){
+    const id='truck'+(++vehicleId);
+    return `<svg viewBox="0 0 168 110" aria-hidden="true">
+      <defs>
+        <linearGradient id="${id}-metal" x2="0" y2="1"><stop stop-color="#a2b6c4"/><stop offset=".08" stop-color="white"/><stop offset=".58" stop-color="#f3f5f5"/><stop offset=".65" stop-color="#c7d1da"/><stop offset=".88" stop-color="#f8fafc"/><stop offset="1" stop-color="#83909a"/></linearGradient>
+        <linearGradient id="${id}-glass" x2="1" y2=".65"><stop stop-color="#101f2d"/><stop offset=".48" stop-color="#40708a"/><stop offset="1" stop-color="#132f43"/></linearGradient>
+      </defs>
+      <path fill="#17212d" d="M0 90h162v16H0z"/>
+      <path fill="url(#${id}-metal)" stroke="#516170" stroke-width="1.6" d="M4 101V10Q4 3 13 3H67Q78 3 84 14L105 46L151 51Q162 52 162 63V98H144C140 65 92 65 88 101Z"/>
+      <path fill="url(#${id}-glass)" stroke="#12212c" stroke-width="3" d="M14 14Q14 11 18 11H66Q71 11 74 16L90 45H14Z"/>
+      <path fill="#b5e5ff" opacity=".27" d="M19 13H49L24 43H16V20ZM54 13H61L38 43H30Z"/>
+      <path fill="none" stroke="#6d7780" d="M10 8H69L95 49V79L83 94H10ZM103 52L156 57M98 59H142"/>
+      <path fill="#111e2a" d="M27 11H30V46H27ZM16 50H31V54H16ZM82 36L89 47H96V50H86L78 38Z"/>
+      <rect x="80" y="30" width="10" height="18" rx="3" fill="#202a36" stroke="#8493a1"/>
+      <path fill="#a3151c" d="M3 62L86 67L78 72L3 69Z"/><path fill="#efaa33" d="M3 70L75 73L64 76L3 74Z"/>
+      <text x="15" y="87" font-family="Arial" font-weight="900" font-size="9" fill="#882525">SATYAM GOLD</text>
+      <path d="M87 101C91 63 141 63 145 101" fill="none" stroke="#3e4853" stroke-width="5"/>
+      <path fill="#152130" d="M8 99H80V105H8ZM148 65H162V88H148Z"/>
+      <path d="M150 70H162M150 75H162M150 80H162" stroke="#8e9da7" stroke-width="2"/>
+      <path fill="#fff4bd" stroke="#9e8655" d="M138 56H161V67L142 65Z"/><rect x="134" y="56" width="6" height="10" rx="2" fill="#ed8a12"/>
+      <rect x="144" y="88" width="23" height="14" rx="3" fill="#34404e"/><rect x="155" y="90" width="10" height="6" fill="#ffcb47"/>
+    </svg>`;
+  }
   const MINI_SVG = `<svg viewBox="0 0 64 30" aria-hidden="true">
     <rect x="1" y="6" width="35" height="14" rx="2" fill="#f97316"/>
     <rect x="4" y="2" width="6" height="6" rx="2" fill="#f6e8c8"/><rect x="12" y="3" width="6" height="5" rx="2" fill="#dcc38e"/><rect x="20" y="2" width="6" height="6" rx="2" fill="#f6e8c8"/>
@@ -148,7 +163,7 @@
       <div class="pk-fields" aria-hidden="true"></div>
       <div class="pk-body">
         <div class="pk-bed"><div class="pk-grid" style="grid-template-columns:repeat(${cols},1fr);--cols:${cols}">${cells}</div></div>
-        <div class="pk-cab">${CAB_SVG}<i class="pk-smoke"></i></div>
+        <div class="pk-cab">${cabSVG()}<i class="pk-smoke"></i></div>
         <i class="pk-wheel w1"></i><i class="pk-wheel w2"></i>
       </div>
       <div class="pk-road"></div>
@@ -516,7 +531,7 @@
     ov.innerHTML = `<div class="sg-modal"><div class="sg-modal-body pk-done-wrap">
       <div class="pk-scene" style="margin-bottom:8px"><div class="pk-truck enter driving"><div class="pk-body" style="padding-bottom:13px"><div class="pk-bed" style="min-height:36px;display:flex;align-items:flex-end;gap:3px;padding:4px">
         ${Array.from({ length: Math.min(bags, 12) }, (_, i) => `<b class="pk-sack mine pop" style="--c:#16a34a;--d:${i * .05}s;width:20px;height:22px"><i style="font-size:9px">✓</i></b>`).join('')}</div>
-        <div class="pk-cab">${CAB_SVG}</div><i class="pk-wheel w1"></i><i class="pk-wheel w2"></i></div><div class="pk-road"></div></div></div>
+        <div class="pk-cab">${cabSVG()}</div><i class="pk-wheel w1"></i><i class="pk-wheel w2"></i></div><div class="pk-road"></div></div></div>
       <h2>Order Confirm! ✅</h2>
       <p style="color:#6b7280">Order No: <b>${esc(order.order_number)}</b></p>
       <p style="margin:8px 0"><b>${bags}</b> bori${pickupNo ? ` · <b>Pickup #${pickupNo}</b>` : ''}${ctx.area ? ` · ${esc(ctx.area.name)}` : ''}</p>
@@ -545,71 +560,75 @@
     return true;
   }
 
-  // ---------- shopkeeper product card: quantity stepper + quick chips (replaces BULK ORDER) ----------
+  // The stepper represents the actual quantity, never an additional pending batch.
+  const products=new Map();
+  const quantity=id=>Number(SG.getCart().find(item=>item.id===id)?.qty||0);
   function shopActionsHTML(p) {
-    const inCart = (SG.getCart().find(i => i.id === p.id) || {}).qty || 0;
-    return `<div class="pk-qty" data-price="${Number(p.price) || 0}">
-      <div class="pk-qty-top"><span class="pk-qty-lbl">Kitni bori?</span><span class="pk-incart" ${inCart ? '' : 'hidden'}>🛒 Cart: <b>${inCart}</b></span></div>
+    products.set(p.id,p);
+    const n=quantity(p.id);
+    return `<div class="pk-qty" data-product="${p.id}">
+      <div class="pk-qty-top"><span class="pk-qty-lbl">Kitni bori?</span><span class="pk-incart">Cart: <b>${n}</b></span></div>
       <div class="pk-stepper">
-        <button type="button" disabled data-action="q-dec" aria-label="Kam karein">−</button>
-        <input class="pk-qty-in" type="number" inputmode="numeric" min="1" max="5000" value="1" aria-label="Quantity">
+        <button type="button" data-action="q-dec" ${n?'':'disabled'} aria-label="Kam karein">−</button>
+        <input class="pk-qty-in" type="number" inputmode="numeric" min="0" max="5000" value="${n}" aria-label="Cart mein bori">
         <button type="button" data-action="q-inc" aria-label="Zyada karein">+</button>
       </div>
-      <div class="pk-chips">${[5, 10, 20, 50].map(n => `<button type="button" data-action="q-chip" data-n="${n}">+${n}</button>`).join('')}</div>
-      <div class="pk-qty-sum" aria-live="polite">1 bori · ${SG.money(p.price)}</div>
-      <div class="pk-preview"><span>Add ke baad: <b>${Number(inCart)+1}</b></span><button type="button" data-action="q-reset">Reset</button></div>
+      <div class="pk-chips">${[5,10,20,50].map(k=>`<button type="button" data-action="q-chip" data-n="${k}">+${k}</button>`).join('')}</div>
+      <div class="pk-qty-sum" aria-live="polite">${n} bori · ${SG.money(n*p.price)}</div>
+      <div class="pk-preview"><span>${n?'Cart updated':'Auto-add on'}</span><button type="button" data-action="q-reset">Clear</button></div>
     </div>
-    <div class="actions">
-      <button class="sg-btn sg-btn-primary pk-add" data-action="add">ADD <span class="pk-addn">1</span> BORI</button>
-      <button class="sg-btn sg-btn-outline" data-action="buy">BUY NOW</button>
-    </div>`;
+    <div class="actions"><button class="sg-btn sg-btn-primary" data-action="q-view">View pickup</button>
+      <button class="sg-btn sg-btn-outline" data-action="q-buy">Buy now</button></div>`;
   }
-  function setQty(card, n, typing) {
-    const box = card && card.querySelector('.pk-qty'); if (!box) return 1;
-    n = Math.max(1, Math.min(5000, parseInt(n) || 1));
-    const inp = box.querySelector('.pk-qty-in');
-    if (!typing || (inp.value && Number(inp.value) !== n)) inp.value = n;
-    box.querySelector('[data-action=q-dec]').disabled = n <= 1;
-    box.querySelector('[data-action=q-inc]').disabled = n >= 5000;
-    box.querySelector('.pk-preview b').textContent = Number(box.querySelector('.pk-incart b').textContent) + n;
-    const el = card.querySelector('.pk-addn');
-    if (el.textContent !== String(n)) { el.textContent = n; el.classList.remove('tick'); void el.offsetWidth; el.classList.add('tick'); }
-    box.querySelector('.pk-qty-sum').innerHTML = `<b>${n}</b> bori · ${SG.money((Number(box.dataset.price) || 0) * n)}`;
-    box.querySelectorAll('.pk-chips button').forEach(c => c.disabled = n + Number(c.dataset.n) > 5000);
-    return n;
+  function paint(box,n) {
+    const product=products.get(Number(box.dataset.product));
+    if(!product)return;
+    const input=box.querySelector('input');
+    if(input.value!==String(n))input.value=n;
+    box.querySelector('.pk-incart b').textContent=n;
+    box.querySelector('.pk-preview span').textContent=n?'Cart updated':'Auto-add on';
+    box.querySelector('.pk-qty-sum').textContent=`${n} bori · ${SG.money(n*product.price)}`;
+    box.querySelector('[data-action=q-dec]').disabled=!n;
+    box.querySelector('[data-action=q-inc]').disabled=n>=5000;
+    box.querySelectorAll('[data-n]').forEach(btn=>btn.disabled=n+Number(btn.dataset.n)>5000);
   }
-  function cardQty(card) { const i = card && card.querySelector('.pk-qty-in'); return i ? Math.min(5000, Math.max(1, parseInt(i.value) || 1)) : 1; }
-  function resetQty(card) { setQty(card, 1); }
-  function handleQty(action, card, btn) {
-    if (!['q-dec', 'q-inc', 'q-chip', 'q-reset'].includes(action) || !card || !card.querySelector('.pk-qty-in')) return false;
-    let n = action === 'q-reset' ? 1 : cardQty(card);
-    if (action === 'q-chip' && btn.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      btn.animate([{background:'#ffb648', transform:'translateY(-4px)'}, {transform:'none'}], 320);
+  function syncCart(box,value,source) {
+    if(!SG.getShop()||!SG.getCustomer())return;
+    const id=Number(box.dataset.product),product=products.get(id);
+    if(!product)return;
+    const n=Math.max(0,Math.min(5000,Math.floor(Number(value)||0)));
+    const old=quantity(id);
+    paint(box,n);
+    if(old===n)return;
+    if(!n) SG.removeFromCart(id);
+    else if(!old) SG.addToCart(product,n);
+    else SG.updateCartQty(id,n);
+    clearTimeout(box.flight);
+    if(n>old && source) box.flight=setTimeout(()=>fly(source,product,n-old),120);
+  }
+  function handleQty(action,card,btn) {
+    const box=card?.querySelector('.pk-qty');
+    if(!box||!action.startsWith('q-'))return false;
+    const old=quantity(Number(box.dataset.product));
+    if(action==='q-view'||action==='q-buy') {
+      if(action==='q-buy'&&!old) syncCart(box,1);
+      openCart();
+    } else {
+      const delta=action==='q-chip'?Number(btn.dataset.n):action==='q-inc'?1:-1;
+      syncCart(box,action==='q-reset'?0:old+delta,btn);
     }
-    if (action === 'q-dec') n -= 1;
-    if (action === 'q-inc') n += 1;
-    if (action === 'q-chip') n += Number(btn.dataset.n) || 0;
-    setQty(card, n);
     return true;
   }
   function updateCardBadges() {
-    document.querySelectorAll('.sg-card .pk-qty').forEach(box => {
-      const id = Number(box.closest('.sg-card').dataset.id);
-      const q = (SG.getCart().find(i => i.id === id) || {}).qty || 0;
-      const tag = box.querySelector('.pk-incart');
-      tag.hidden = !q; tag.querySelector('b').textContent = q;
-      box.querySelector('.pk-preview b').textContent = Number(q) + cardQty(box);
-    });
+    document.querySelectorAll('.sg-card .pk-qty').forEach(box=>paint(box,quantity(Number(box.dataset.product))));
   }
-
   function init() {
-    if (!document.getElementById('sgHeader')) return;     // website only
+    if (!document.getElementById('sgHeader')) return;
     let lastCount = cartBagCount();
-    document.addEventListener('focusout', e => {
-      if (e.target.matches('.pk-qty-in')) setQty(e.target.closest('.sg-card'), e.target.value);
-    });
-    document.addEventListener('input', (e) => {
-      if (e.target.classList && e.target.classList.contains('pk-qty-in')) setQty(e.target.closest('.sg-card'), e.target.value, true);
+    document.addEventListener('focusin',e=>{if(e.target.matches('.pk-qty-in'))e.target.select();});
+    document.addEventListener('focusout',e=>{if(e.target.matches('.pk-qty-in'))syncCart(e.target.closest('.pk-qty'),e.target.value);});
+    document.addEventListener('input',e=>{
+      if(e.target.matches('.pk-qty-in') && e.target.value!=='')syncCart(e.target.closest('.pk-qty'),e.target.value,e.target);
     });
     document.addEventListener('sg:cart-changed', () => {
       updateCardBadges();
@@ -640,7 +659,7 @@
 
   window.SGPickup = {
     OPEN, kindOf, bagsFromItems, buildTrucks, pickDisplay, renderScene, legendHTML, fetchLoad,
-    cartBags, cartBagCount, openCart, addProduct, fly, shopActionsHTML, handleQty, cardQty, resetQty, updateCardBadges, refreshMini, refreshHome, getCtx, init, esc, geom
+    cartBags, cartBagCount, openCart, addProduct, fly, shopActionsHTML, handleQty, updateCardBadges, refreshMini, refreshHome, getCtx, init, esc, geom
   };
   document.addEventListener('DOMContentLoaded', init);
 })();

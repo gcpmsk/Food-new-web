@@ -1,8 +1,10 @@
 # Satyam Gold | Satyam Website
 
-Cloudflare Pages (`public/`) → same-origin Pages Function (`functions/api.js`) → Hyperdrive → your PostgreSQL database `satyam_website`. SMS is delivered via Twilio Verify, inside the Satyam Gold login flow. The browser does not connect directly to PostgreSQL. Only COD orders are supported.
+Cloudflare Pages (`public/`) → same-origin Pages Function (`functions/api.js`) → Hyperdrive → your PostgreSQL database `satyam_website`. The store embeds Phone.Email verification inside the login dialog. The browser does not connect directly to PostgreSQL. Only COD orders are supported.
 
 ## 1. PostgreSQL / Adminer
+
+**Existing database from the previous PostgreSQL release:** back up first, select `satyam_website`, run only `postgres/upgrade_login.sql` as owner. Do not run the full install again.
 
 Use a private VPN/SSH tunnel or HTTPS with access restrictions for Adminer. Do not log in to an HTTP admin panel over the public internet. Back up the server and rotate credentials previously shared or sent over HTTP. Never send passwords in screenshots or chat. Do not use the existing shared `postgres` database for the store.
 
@@ -32,24 +34,28 @@ Use a new random password from a password manager. Alternatively set the passwor
 - In Cloudflare create a **Hyperdrive** configuration pointing to the PostgreSQL service, NOT the Adminer URL/port. Use the provider's PostgreSQL hostname, actual DB port (usually 5432), database `satyam_website`, role `satyam_app`, its password and TLS with server certificate/hostname verification. For private networks configure Cloudflare Tunnel/private connectivity supported by Hyperdrive. Turn **query caching off** for current sessions, payments and stock. Test connection.
 - Workers & Pages → Create → **Pages** → Connect to Git → `gcpmsk/Food-new-web`, branch `main`. Framework: None. Root: repository root. Build command: `npm run build`. Output: `public`. Keep the `functions` and `server` folders outside `public`. Do not use a static-only upload or the old http-server command.
 - Pages → Settings → Functions/Runtime: compatibility date `2025-09-01` or later and compatibility flag `nodejs_compat`. Settings → Bindings → Hyperdrive → select the config, binding name exactly `HYPERDRIVE`. This is a binding, not a text variable or URL. Configure **Production** only. Use a separate database and secrets for previews, or disable previews. Do not expose production secrets to untrusted commits. If creating Pages requires an initial deployment, finish setup and redeploy before pointing the domain at it.
-- Variables and Secrets → add the entries below. Use **Encrypt/Secret** for each secret. Only the node version is plaintext. No database password, admin password, provider token or `.env` in Git, frontend settings or public assets.
+- Variables and Secrets → add the entries below. Use **Encrypt/Secret** for each secret. Node version and the public Phone.Email client identifier can be plaintext. No database password, admin password, provider token or `.env` in Git, frontend settings or public assets.
 
 | Name | Type | Value |
 |---|---|---|
 | NODE_VERSION | Variable | 22.23.1 or a supported newer Node 22 release |
 | ADMIN_USER | Secret | Unique admin login |
-| ADMIN_PASSWORD | Secret | New password-manager password, 20+ characters |
-| TWILIO_ACCOUNT_SID | Secret | Twilio account SID (AC…) |
-| TWILIO_AUTH_TOKEN | Secret | Twilio account auth token |
-| TWILIO_VERIFY_SID | Secret | Verify service SID (VA…), not a phone-number SID |
+| ADMIN_PASSWORD | Secret | Initial admin password. Prefer a unique random value of 20+ characters. |
+| ADMIN_SETUP_CODE | Secret | Required for a temporary password shorter than 20 characters. Separate random 24+ character value. |
+| ADMIN_PEPPER | Secret | Independent random 32+ character value. Keep stable and back it up in a password manager. |
+| PHONE_EMAIL_CLIENT_ID | Variable | Public Client ID from Phone.Email Profile Details, as exact text. Not the API Key. |
 
-Create a Twilio Verify service, enable SMS to India and complete the sender/regulatory requirements. Use provider fraud controls, spending alerts and SMS limits. Trial accounts may require pre-verified recipients. SMS charges apply. There is no manual OTP bypass. Phone sign-in uses one SMS verification; Khata does not request a second OTP.
+For a temporary password, expand First login on `/avinash/`, supply the private setup code and choose a new password of 20 to 200 characters before sign-in. Account security also supports password changes with the current password. The database holds a salted verifier, not the new password. After confirming the new login works, remove ADMIN_PASSWORD and ADMIN_SETUP_CODE and redeploy. They cannot override a saved credential. Do not lose ADMIN_PEPPER. Password changes invalidate all admin sessions.
 
-Save settings and redeploy `main`. Check Pages Functions build logs. Use HTTPS only. Configure Cloudflare rate limiting for `/api` with allowances for storefront requests. Do not cache `/api`. Protect Cloudflare/GitHub with MFA, review production commits and restrict admin access. Changing `ADMIN_PASSWORD` and redeploying invalidates existing admin sessions. A custom Pages deployment does not inherit Genspark Hosted access rules.
+Configure the actual production domain in Phone.Email Profile Details. The [provider login URL and getuser API](https://www.phone.email/docs) use the client ID, not the private API key. Rotate previously shared keys. The callback is `https://www.satyamgold.com/phone-callback` when using that hostname. Do not cache this path or log query strings. The provider documents a popup; this store instead loads the hosted flow inside a restricted iframe without opening tabs. Confirm framing and successful SMS verification with Phone.Email on the production domain and supported browsers. If blocked, request inline support from Phone.Email. Do not bypass provider restrictions. Tests simulate the provider and do not send SMS.
+
+Save settings and redeploy `main`. Check Pages Functions build logs. Use HTTPS only. Configure Cloudflare rate limiting for `/api` with allowances for storefront requests. Do not cache `/api`. Protect Cloudflare/GitHub with MFA, review production commits and restrict admin access.  A custom Pages deployment does not inherit Genspark Hosted access rules.
 
 ## 3. Store operation
 
-- Open `/avinash/`. Add routes and areas first, then Dukaandaar → Add, enter a unique ten-digit Indian phone number, select area and mark Active. Admin credentials are changed only in Cloudflare, not in the site settings.
+- Open `/avinash/`. Add routes and areas first, then Dukaandaar → Add, enter a unique ten-digit Indian phone number, select area and mark Active. Use Account security to change the admin password.
+- Settings → Branding & Logo: choose a site logo and a separate square search favicon (PNG/JPG/WebP, at least 96px, up to 2MB). Save All Settings. Check `/site-icon` after five minutes and request homepage indexing via Google Search Console. Search result refresh is up to Google.
+- Store quantity fields show the actual cart quantity. Enter 21 to set 21; +/- and quick increments update the cart immediately. Clear removes the item. View pickup and Buy now open the drawer; only explicit confirmation submits an order.
 - On the store press Login → enter mobile → enter SMS code on the same page. Active shopkeepers get the pickup and My Khata. Regular customers have their own order history but no Khata. Disabling a shop stops statement access on the next API request; refresh the page to refresh the menu. A phone is the account identifier, so reconcile historical records before changing or reassigning numbers.
 - Admin → Orders → open a shop order → Amount received + unique receipt reference → Payment jama karein. Record only money actually received. Duplicate receipt numbers and payments above the balance are rejected. Save other status edits separately. Delivery by itself is not payment. Paid orders need reconciliation before cancellation; refunds are not automated. Khata totals exclude rejected/cancelled/refunded orders and include open COD orders. Reopen the statement to refresh it.
 - Confirm a small real order and payment in staging before accepting live orders. Verify retail vs shopkeeper behavior, login/logout, history, order totals, route capacity and partial payments. On a phone the store uses the same 1024px canvas as a tablet; pinch zoom remains available.
