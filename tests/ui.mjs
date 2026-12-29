@@ -49,3 +49,28 @@ test('Guest and retail menus hide My Khata; shopkeeper sees statement and bori p
   ]);
   assert.equal(card.querySelector('.khata-summary div:last-child strong').textContent, '₹74.75');
 });
+
+test('Phone.Email callback keeps literal and escaped plus signs and clears the URL', async () => {
+  const { onRequestGet } = await import('../functions/phone-callback.js');
+  const response = onRequestGet();
+  assert.equal(response.headers.get('x-satyam-callback'), 'phone-v2');
+  const code = (await response.text()).match(/<script[^>]*>([\s\S]*?)<\/script>/)[1];
+  for (const suffix of ['?access_token=a+b%2Bc%3D', '#access_token=a%2Bb+c%3D']) {
+    const dom = new JSDOM('<iframe></iframe>', { url: 'https://store.test/', runScripts: 'outside-only' });
+    const parent = dom.window;
+    const child = parent.frames[0];
+    let received;
+    parent.postMessage = (message, origin) => {
+      received = { token: message.token, origin };
+    };
+    const location = new URL('https://store.test/phone-callback' + suffix);
+    const history = {
+      replaceState(_, __, path) {
+        assert.equal(path, '/phone-callback');
+      },
+    };
+    child.Function('location', 'history', code)(location, history);
+    assert.deepEqual(received, { token: 'a+b+c=', origin: 'https://store.test' });
+    parent.close();
+  }
+});

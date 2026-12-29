@@ -27,6 +27,8 @@ export async function onRequest({ request, env, waitUntil }) {
       body += decoder.decode(value, { stream: true });
     }
     const input = JSON.parse(body + decoder.decode());
+    if (!env.HYPERDRIVE?.connectionString)
+      throw new AppError('Database binding missing. Contact store support.', 503);
     db = new pg.Client({ connectionString: env.HYPERDRIVE.connectionString, connectionTimeoutMillis: 5000 });
     await db.connect();
     const data = await store(db, input, env, request.headers, headers);
@@ -35,7 +37,7 @@ export async function onRequest({ request, env, waitUntil }) {
     if (error instanceof AppError) return reply({ error: { message: error.message } }, error.status);
     if (error.code === '23505')
       return reply({ error: { message: 'Duplicate entry. Check phone or receipt number.' } }, 409);
-    console.error('Store request failed', error?.message || error, error?.stack || '');
+    console.error('Store request failed', error.code || error.name);
     return reply({ error: { message: 'Service unavailable. Please retry or contact the store.' } }, 503);
   } finally {
     if (db) waitUntil(db.end().catch(() => {}));

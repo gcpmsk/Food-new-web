@@ -5,6 +5,9 @@ window.api = async function(action, params={}) {
       method:'POST', credentials:'same-origin', cache:'no-store', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({...params,action})
     });
+    if (!response.headers.get('Content-Type')?.includes('application/json')) {
+      return {error:{message:'Store API unavailable on this domain. Please contact the store.'}};
+    }
     const result = await response.json();
     if (response.status===401 && !action.startsWith('admin.') && SG.getCustomer()) SG.setCustomer(null);
     if (response.status===401 && action.startsWith('admin.') && action!=='admin.login') location.reload();

@@ -1,7 +1,10 @@
 // The server cookie is the session. Only display data lives in memory.
+let sessionVersion = 0;
 window.SGAuth = {
   async refreshCustomer() {
+    const version = ++sessionVersion;
     const { data, error } = await api('session');
+    if (version !== sessionVersion) return SG.getCustomer();
     if (error) return null;
     const next = data?.customer || null,
       shop = data?.shop || null;
@@ -15,8 +18,9 @@ window.SGAuth = {
       SG.toast(error.message, 'error');
       return false;
     }
+    sessionVersion++;
     SG.setCustomer(null);
-      SG.setCart([]);
+    SG.setCart([]);
     return true;
   },
 };
@@ -33,14 +37,14 @@ setInterval(() => {
 
 window.openLoginModal = async function () {
   if (document.querySelector('.sg-login')) return;
-    const dialog = document.createElement('dialog');
+  const dialog = document.createElement('dialog');
   dialog.className = 'khata sg-login';
   dialog.setAttribute('aria-label', 'Satyam Gold login');
-    dialog.innerHTML = `<header><h3>Satyam Gold</h3><button aria-label="Close">&times;</button></header>
+  dialog.innerHTML = `<header><h3>Satyam Gold</h3><button aria-label="Close">&times;</button></header>
     <section><p role="status">Phone.Email verification load ho raha hai…</p>
     <iframe title="Phone.Email OTP verification" hidden sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="origin"></iframe>
     <button type="button" class="sg-btn sg-btn-outline">Retry verification</button>
-    <form hidden><label>Aapka naam<input required maxlength="80" autocomplete="name"></label><button class="sg-btn   sg-btn-primary">Continue</button></form></section>`;
+    <form hidden><label>Aapka naam<input required maxlength="80" autocomplete="name"></label><button class="sg-btn sg-btn-primary">Continue</button></form></section>`;
   const frame = dialog.querySelector('iframe'),
     note = dialog.querySelector('p'),
     form = dialog.querySelector('form'),
@@ -50,13 +54,17 @@ window.openLoginModal = async function () {
   dialog.onclose = () => {
     removeEventListener('message', receive);
     dialog.remove();
-    if (dialog.returnValue !== 'done') SG.pendingAdd = null;
+    if (dialog.returnValue !== 'done') {
+      SG.pendingAdd = null;
+      if (!form.hidden) SGAuth.refreshCustomer();
+    }
   };
   document.body.append(dialog);
   dialog.showModal();
   function finish(data) {
+    sessionVersion++;
     dialog.close('done');
-      SG.setCustomer(data.customer, data.shop);
+    SG.setCustomer(data.customer, data.shop);
     SG.toast('Namaste ' + data.customer.name, 'success');
     SG.afterLogin?.();
   }
@@ -69,12 +77,26 @@ window.openLoginModal = async function () {
       e.data?.type !== 'sg-phone'
     )
       return;
+    if (!e.data.token) {
+      frame.hidden = true;
+      note.textContent = 'Phone.Email se confirmation nahi mila. Retry verification dabayein.';
+      return;
+    }
     busy = true;
     retry.disabled = true;
     frame.hidden = true;
     note.textContent = 'Mobile verify ho raha hai…';
-    const { data, error } = await api('verify', { values: { token: e.data.token } });
-      if (!dialog.open) return SGAuth.refreshCustomer();
+    let { data, error } = await api('verify', { values: { token: e.data.token } });
+    // Confirm that the browser accepted the HttpOnly cookie before showing a logged-in account.
+    if (!error) {
+      const session = await api('session');
+      if (session.error || !session.data?.customer || session.data.customer.phone !== data?.customer?.phone) {
+        error = session.error || {
+          message: 'Verification complete, lekin login save nahi hua. Site cookies allow karke retry karein.',
+        };
+      } else data = session.data;
+    }
+    if (!dialog.open) return SGAuth.refreshCustomer();
     if (error) {
       busy = false;
       retry.disabled = false;
@@ -85,6 +107,7 @@ window.openLoginModal = async function () {
     note.textContent = 'Mobile verified';
     retry.hidden = true;
     form.hidden = false;
+    sessionVersion++;
     form.querySelector('input').focus();
   }
   form.onsubmit = async (e) => {
@@ -92,23 +115,35 @@ window.openLoginModal = async function () {
     const { data, error } = await api('name', { values: { name: form.querySelector('input').value.trim() } });
     if (error) note.textContent = error.message;
     else if (dialog.open) finish(data);
-    };
+  };
   retry.onclick = async () => {
     retry.disabled = true;
-    const { data, error } = await api('phone.config');
+    frame.hidden = true;
+    note.textContent = 'Phone.Email verification load ho raha hai…';
+    const [config, callback] = await Promise.all([
+      api('phone.config'),
+      fetch('/phone-callback', { cache: 'no-store', redirect: 'error' }).catch(() => null),
+    ]);
+    if (!dialog.open) return;
+    const { data, error } = config;
     retry.disabled = false;
     if (error) {
       note.textContent = error.message;
+      return;
+    }
+    if (!callback?.ok || callback.headers.get('X-Satyam-Callback') !== 'phone-v2') {
+      note.textContent =
+        'Login callback unavailable. Store admin: Cloudflare domain aur deployment check karein.';
       return;
     }
     const url = new URL('https://www.phone.email/auth/log-in');
     url.searchParams.set('client_id', data.clientId);
     url.searchParams.set('redirect_url', location.origin + '/phone-callback');
     note.textContent =
-      'Mobile aur OTP neeche verify karein. Form na khule to Retry karein ya store se sampark karein.';
+      'Sirf sabse naya OTP daalein. SMS dekhne ke baad isi form mein laut kar submit karein. Retry se verification dobara shuru hoga.';
     frame.hidden = false;
     frame.src = url.href;
-    };
+  };
   addEventListener('message', receive);
   retry.click();
 };

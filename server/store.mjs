@@ -9,28 +9,46 @@ const settings =
     ' ',
   );
 
+function clientId(env) {
+  // Numeric client IDs exceed Number.MAX_SAFE_INTEGER. Never coerce them to numbers.
+  const id = typeof env.PHONE_EMAIL_CLIENT_ID === 'string' && env.PHONE_EMAIL_CLIENT_ID.trim();
+  check(id, 'Phone.Email client ID missing. Contact store support.', 503);
+  return id;
+}
+
 async function verifiedPhone(env, token) {
-  check(env.PHONE_EMAIL_CLIENT_ID, 'Phone.Email setup pending', 503);
-  check(typeof token === 'string' && token.length > 0 && token.length < 4096, 'Invalid verification');
-  const body = new FormData();
-  body.set('client_id', env.PHONE_EMAIL_CLIENT_ID);
-  body.set('access_token', token);
-  const response = await fetch('https://eapi.phone.email/getuser', {
-    method: 'POST',
-    body,
-    redirect: 'error',
-    signal: AbortSignal.timeout(10000),
-  });
-  check(response.ok, 'Phone verification failed');
-  const result = await response.json();
-  const phone = String(result.phone_no);
   check(
-    Number(result.status) === 200 &&
-      /^\+?91$/.test(String(result.country_code)) &&
-      /^[6-9]\d{9}$/.test(phone),
-    'Please verify an Indian mobile number',
+    typeof token === 'string' && token.length > 0 && token.length < 4096 && !/\s/.test(token),
+    'Verification link incomplete. Restart Phone.Email verification.',
   );
-  return phone;
+  const body = new FormData();
+  body.set('client_id', clientId(env));
+  body.set('access_token', token);
+  let response, result;
+  try {
+    response = await fetch('https://eapi.phone.email/getuser', {
+      method: 'POST',
+      body,
+      redirect: 'error',
+      signal: AbortSignal.timeout(10000),
+    });
+    if (response.ok) result = await response.json();
+  } catch {
+    throw new AppError('Phone.Email did not respond. Please try again.', 502);
+  }
+  check(response.status !== 429, 'Phone.Email request limit reached. Wait before retrying.', 429);
+  check(response.status < 500, 'Phone.Email temporarily unavailable.', 502);
+  check(
+    response.ok && Number(result?.status) === 200,
+    'Phone.Email could not confirm this login. Start again with a new code.',
+  );
+  const country = String(result.country_code ?? '').trim();
+  const number = String(result.phone_no ?? '')
+    .trim()
+    .replace(/[ ()-]/g, '');
+  const match = /^(?:\+?91|0)?([6-9]\d{9})$/.exec(number);
+  check(/^\+?91$/.test(country) && match, 'Phone.Email did not return a valid Indian mobile number.');
+  return match[1];
 }
 
 // Web Crypto performs password stretching; a separate Cloudflare secret peppers the verifier.
@@ -165,23 +183,33 @@ export async function store(db, input, env, headers, out) {
       ]);
       return true;
     }
-    case 'phone.config':
-      check(env.PHONE_EMAIL_CLIENT_ID, 'Phone.Email setup pending', 503);
-      return { clientId: env.PHONE_EMAIL_CLIENT_ID };
+    case 'phone.config': {
+      const id = clientId(env);
+      const ready = await one(`select to_regclass('public.phone_login_used') is not null as installed`);
+      check(ready.installed, 'Store login setup incomplete. Ask the admin to run upgrade_login.sql.', 503);
+      return { clientId: id };
+    }
     case 'verify': {
       await limit('verify' + ip, 20);
       const phone = await verifiedPhone(env, v.token);
-      const used = await db.query('insert into phone_login_used(digest) values($1) on conflict do nothing', [
-        hash(v.token).toString('hex'),
-      ]);
-      check((used.rowCount ?? used.affectedRows) === 1, 'Please verify again');
-      await rows(
-        `insert into customers(phone,name) values($1,(select coalesce(nullif(owner_name,''),shop_name) from shopkeepers where active and phone=$1))
+      // Persist the single-use receipt and session together or roll both back.
+      return transaction(async () => {
+        const used = await db.query(
+          'insert into phone_login_used(digest) values($1) on conflict do nothing',
+          [hash(v.token).toString('hex')],
+        );
+        check(
+          (used.rowCount ?? used.affectedRows) === 1,
+          'This verification has already been used. Please start again.',
+        );
+        await rows(
+          `insert into customers(phone,name) values($1,(select coalesce(nullif(owner_name,''),shop_name) from shopkeepers where active and phone=$1))
         on conflict(phone) do update set last_login=now()`,
-        [phone],
-      );
-      await issue(phone);
-      return profile(phone);
+          [phone],
+        );
+        await issue(phone);
+        return profile(phone);
+      });
     }
     case 'admin.login':
       await limit('admin' + ip, 8);

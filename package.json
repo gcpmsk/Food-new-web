@@ -1,11 +1,12 @@
 {
   "name": "satyam-gold",
+  "type": "module",
   "version": "2.0.0",
   "description": "Satyam Gold | Cloudflare Pages and PostgreSQL",
   "scripts": {
     "dev": "wrangler pages dev public --compatibility-date=2025-09-01 --compatibility-flags=nodejs_compat",
     "start": "npm run dev",
-    "build": "node --check server/store.mjs",
+    "build": "node --check server/store.mjs && wrangler pages functions build --compatibility-date=2025-09-01 --compatibility-flags=nodejs_compat --outfile=.cache/pages-worker.js",
     "test": "node --test tests/*.mjs"
   },
   "keywords": [

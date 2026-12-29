@@ -1,8 +1,10 @@
+# Cloudflare Pages production project. Keep credentials in encrypted dashboard secrets.
 name = "food-new-web1"
-pages_build_output_dir = "public"
+pages_build_output_dir = "./public"
 compatibility_date = "2025-09-01"
 compatibility_flags = ["nodejs_compat"]
 
+# The binding ID identifies the connection; it is not a database password.
 [[hyperdrive]]
 binding = "HYPERDRIVE"
 id = "fb6ea8ed874345e1a6f1128db504dded"

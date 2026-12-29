@@ -22,7 +22,13 @@ test('Satyam database, active-shop statement, COD pickup, payments and logout', 
   t.mock.method(globalThis, 'fetch', async (url, request) => {
     assert.equal(url, 'https://eapi.phone.email/getuser');
     assert.equal(request.body.get('client_id'), 'fixture');
-    return Response.json({ status: 200, country_code: '+91', phone_no: phone });
+    const token = request.body.get('access_token');
+    if (token === 'expired') return Response.json({ status: 401 });
+    return Response.json({
+      status: 200,
+      country_code: '+91',
+      phone_no: token === 'national' ? phone : '+91 ' + phone,
+    });
   });
   function client() {
     const headers = new Headers();
@@ -49,7 +55,13 @@ test('Satyam database, active-shop statement, COD pickup, payments and logout', 
   await admin('admin.password', { values: { current: first, newPassword: password } });
   assert.equal(await admin('admin.session'), false);
   await admin('admin.login', { values: { username: env.ADMIN_USER, password } });
+  assert.deepEqual(await user('phone.config'), { clientId: 'fixture' });
+  await assert.rejects(user('verify', { values: { token: 'expired' } }), /could not confirm/);
+  assert.equal(await user('session'), null);
   await user('verify', { values: { token: 'mock-verification' } });
+  assert.equal((await user('session')).customer.phone, phone);
+  await assert.rejects(user('verify', { values: { token: 'mock-verification' } }), /already been used/);
+  await user('verify', { values: { token: 'national' } });
   assert.equal((await user('session')).shop, null);
   await assert.rejects(user('khata'), /Active shopkeeper/);
   const product = (await user('products')).find((p) => p.in_stock);

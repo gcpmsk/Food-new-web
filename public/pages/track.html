@@ -83,11 +83,14 @@
     `;
   }
 
+  let pendingTrack;
   async function trackByNumber(num) {
     if (!num) return;
-    if (!SG.getCustomer()) return openLoginModal();
+    const phone=SG.getCustomer()?.phone;
+    if (!phone) {pendingTrack=num;return openLoginModal();}
+    pendingTrack=null;
     const { data } = await api('track',{number:num});
-    if (SG.getCustomer()) renderTracker(data);
+    if (SG.getCustomer()?.phone===phone) renderTracker(data);
   }
 
   async function loadMyOrders() {
@@ -125,7 +128,10 @@
     if (o) { document.getElementById('orderInput').value = o; trackByNumber(o); }
     loadMyOrders();
   });
-  document.addEventListener('sg:auth-changed', loadMyOrders);
+  document.addEventListener('sg:auth-changed',()=>{
+    loadMyOrders();
+    if(pendingTrack && SG.getCustomer()) trackByNumber(pendingTrack);
+  });
 </script>
 </body>
 </html>
