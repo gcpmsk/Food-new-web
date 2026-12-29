@@ -779,7 +779,6 @@ body.fest-eid, body.fest-tiranga, body.fest-newyear, body.fest-rakhi {
 /* Fit the same 1024px tablet canvas on narrow touch screens. Keep pinch zoom. */
 .sg-login label {font-weight:600}
 .sg-login input {margin-top:6px;font-size:18px}
-.sg-login button[type=button] {padding:10px;color:#94400a}
 .sg-login button:disabled {opacity:.65}
 .sg-login [hidden] {display:none!important}
 .sg-header-inner .sg-nav {flex-wrap:wrap;justify-content:flex-end}
@@ -802,12 +801,10 @@ body.fest-eid, body.fest-tiranga, body.fest-newyear, body.fest-rakhi {
   .khata input,.khata .sg-btn {padding:20px}
   .khata form {gap:24px}
 }
-.sg-login iframe {width:100%;height:min(63dvh,620px);border:0;border-radius:16px;background:white;margin:10px 0}
 .sg-login section p {font-size:14px;color:#475569;line-height:1.5}
-.sg-login section>button {width:100%}
+.sg-login section>button {width:100%;margin-top:12px}
 @media(pointer:coarse) and (max-width:1100px){
   .sg-login.khata {width:min(94vw,830px)}
-  .sg-login iframe {height:min(66dvh,920px)}
   .sg-login section p {font-size:21px}
 }
 
