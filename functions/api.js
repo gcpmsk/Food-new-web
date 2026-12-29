@@ -35,7 +35,7 @@ export async function onRequest({ request, env, waitUntil }) {
     if (error instanceof AppError) return reply({ error: { message: error.message } }, error.status);
     if (error.code === '23505')
       return reply({ error: { message: 'Duplicate entry. Check phone or receipt number.' } }, 409);
-    console.error('Store request failed', error.code || error.name);
+    console.error('Store request failed', error?.message || error, error?.stack || '');
     return reply({ error: { message: 'Service unavailable. Please retry or contact the store.' } }, 503);
   } finally {
     if (db) waitUntil(db.end().catch(() => {}));
