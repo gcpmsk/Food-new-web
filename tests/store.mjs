@@ -21,6 +21,8 @@ test('Satyam database, active-shop statement, COD pickup, payments and logout', 
   };
   t.mock.method(globalThis, 'fetch', async (url, request) => {
     assert.equal(url, 'https://eapi.phone.email/getuser');
+    // The Cloudflare runtime throws on redirect:'error' without a compatibility flag.
+    assert.equal(request.redirect, 'manual');
     assert.equal(request.body.get('client_id'), 'fixture');
     const token = request.body.get('access_token');
     if (token === 'expired') return Response.json({ status: 401 });

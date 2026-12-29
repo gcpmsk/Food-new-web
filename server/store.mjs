@@ -29,11 +29,14 @@ async function verifiedPhone(env, token) {
     response = await fetch('https://eapi.phone.email/getuser', {
       method: 'POST',
       body,
-      redirect: 'error',
+      // Workers reject redirect:'error' unless a compatibility flag is set. A redirect is
+      // returned as-is and fails the status check below instead of being followed.
+      redirect: 'manual',
       signal: AbortSignal.timeout(10000),
     });
     if (response.ok) result = await response.json();
-  } catch {
+  } catch (error) {
+    console.error('Phone.Email getuser failed', error?.name);
     throw new AppError('Phone.Email did not respond. Please try again.', 502);
   }
   check(response.status !== 429, 'Phone.Email request limit reached. Wait before retrying.', 429);
