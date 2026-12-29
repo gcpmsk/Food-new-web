@@ -801,12 +801,6 @@ body.fest-eid, body.fest-tiranga, body.fest-newyear, body.fest-rakhi {
   .khata input,.khata .sg-btn {padding:20px}
   .khata form {gap:24px}
 }
-.sg-login section p {font-size:14px;color:#475569;line-height:1.5}
-.sg-login section>button {width:100%;margin-top:12px}
-@media(pointer:coarse) and (max-width:1100px){
-  .sg-login.khata {width:min(94vw,830px)}
-  .sg-login section p {font-size:21px}
-}
 
 @media (pointer:coarse) and (max-width:1100px) {
   .sg-header-inner {flex-wrap:nowrap}
@@ -823,7 +817,43 @@ body.fest-eid, body.fest-tiranga, body.fest-newyear, body.fest-rakhi {
   .sg-card .name,.sg-card .price {font-size:32px}
   .sg-card .desc,.sg-card .sg-btn {font-size:26px}
   .sg-card .sg-btn {min-height:82px}
-  .sg-login.khata,.sg-login.khata section,.sg-login.khata input,.sg-login.khata button,.sg-login section p {font-size:36px}
 }
 .sg-login .sms {margin-top:14px}
 .sg-login .sms button[type=button] {padding:10px;color:#104c3c;text-decoration:underline}
+
+/* Login uses the storefront's scaled tablet viewport on phones. */
+.sg-login.khata {
+  font-size:16px; width:min(94vw,32em); max-width:94vw; border-radius:1.1em;
+  background:white; color:#202936; text-align:center;
+}
+.sg-login.khata header {
+  background:white; color:inherit; border-bottom:1px solid #e1e5ea;
+  padding:.85em 1.25em; z-index:1;
+}
+.sg-login.khata header h3 {font-size:1.25em}
+.sg-login.khata header button {font-size:1.6em;width:1.5em;height:1.5em;color:#646d78}
+.sg-login.khata header button:hover {background:#f1f5f9}
+.sg-login.khata section {font-size:inherit;padding:1.85em 1.3em 1.35em;color:#586471}
+.sg-login .login-logo {width:4.2em;height:4.2em;object-fit:contain;border-radius:50%;margin:0 auto 1.15em}
+.sg-login h2 {
+  font-size:1.48em; line-height:1.2; color:#c23e52;
+  background:linear-gradient(100deg,#dc6515,#d4377c);background-clip:text;-webkit-text-fill-color:transparent;
+}
+.sg-login .login-subtitle {margin:.55em 0 1.35em}
+.sg-login section p {font-size:.96em;line-height:1.5}
+.sg-login.khata .login-start {
+  display:inline-flex;align-items:center;justify-content:center;gap:.65em;
+  margin:1em auto 0;padding:.85em 1.3em;font-size:1.1em;font-weight:700;
+  color:white;background:#008560;border-radius:.4em;box-shadow:0 3px 10px #00856022;
+}
+.sg-login .login-start:hover {background:#006b4d}
+.sg-login .login-provider {display:flex;align-items:center;justify-content:center;gap:.4em;font-size:.82em;margin-top:1.4em}
+.sg-login svg {width:1.15em;height:1.15em;flex:none}
+.sg-login form {text-align:left;margin-top:1em}
+.sg-login.khata form :is(input,button) {font-size:1em}
+@media (pointer:coarse) and (max-width:1100px) {
+  .sg-login.khata {font-size:23px}
+}
+@media (pointer:coarse) and (max-device-width:599px) {
+  .sg-login.khata {font-size:3.8vw}
+}

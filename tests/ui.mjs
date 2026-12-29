@@ -119,6 +119,10 @@ test('Login opens the provider in its own window and finishes after the callback
   await w.openLoginModal();
   const dialog = d.querySelector('.sg-login');
   assert.equal(dialog.querySelector('iframe'), null);
+  assert.equal(opened.length, 0);
+  assert.equal(dialog.querySelector('h2').textContent, 'Welcome to Satyam Gold');
+  assert.equal(dialog.querySelector('.login-provider').hidden, false);
+  assert.equal(dialog.querySelector('.login-start span').textContent, 'Sign in With Phone');
   const start = dialog.querySelector('section > button');
   assert.equal(start.disabled, false);
   start.click();
@@ -150,6 +154,7 @@ test('Login opens the provider in its own window and finishes after the callback
   await w.openLoginModal();
   const sms = d.querySelector('.sms');
   assert.equal(sms.hidden, false);
+  assert.equal(d.querySelector('.login-provider').hidden, true);
   sms.elements.phone.value = '9000000001';
   const send = () => sms.onsubmit({ preventDefault() {} });
   await send();

@@ -69,9 +69,17 @@ window.openLoginModal = async function (token) {
   const dialog = document.createElement('dialog');
   dialog.className = 'khata sg-login';
   dialog.setAttribute('aria-label', 'Satyam Gold login');
-  dialog.innerHTML = `<header><h3>Satyam Gold</h3><button aria-label="Close">&times;</button></header>
-    <section><p role="status">Login taiyaar ho raha hai…</p>
-    <button type="button" class="sg-btn sg-btn-primary" disabled>Mobile OTP se login karein</button>
+  dialog.innerHTML = `<header><h3>Login</h3><button aria-label="Close">&times;</button></header>
+    <section>
+    <img class="login-logo" alt="" />
+    <h2>Welcome to Satyam Gold</h2>
+    <div class="login-subtitle">Login with your mobile number to continue</div>
+    <p role="status">Login taiyaar ho raha hai…</p>
+    <button type="button" class="login-start" disabled>${window.SGIcons?.phone || ''}<span>Sign in With Phone</span></button>
+    <div class="login-provider" hidden>
+      <svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>
+      Secured by Phone.Email &middot; SMS OTP
+    </div>
     <form hidden class="profile"><label>Aapka naam<input required maxlength="80" autocomplete="name"></label><button class="sg-btn sg-btn-primary">Continue</button></form>
     <form hidden class="sms">
       <label>Mobile number (+91)<input name="phone" type="tel" autocomplete="tel-national" required pattern="[6-9][0-9]{9}" maxlength="10"></label>
@@ -83,6 +91,14 @@ window.openLoginModal = async function (token) {
   const note = dialog.querySelector('p'),
     form = dialog.querySelector('form'),
     start = dialog.querySelector('section > button');
+  const logo = dialog.querySelector('.login-logo');
+  logo.onerror = () => {
+    logo.onerror = null;
+    logo.src = '/logo.png';
+  };
+  logo.src = document.querySelector('.sg-logo img')?.src || '/logo.png';
+  const provider = dialog.querySelector('.login-provider');
+  const buttonLabel = start.querySelector('span');
   const sms = dialog.querySelector('.sms');
   const { phone, code } = sms.elements;
   const [submit, resend, edit] = sms.querySelectorAll('button');
@@ -128,11 +144,12 @@ window.openLoginModal = async function (token) {
     submit.disabled = edit.disabled = phone.disabled = code.readOnly = false;
     countdown();
   }
-  let authUrl = null,
+  let popupWatch, authUrl = null,
     popup = null;
   dialog.querySelector('header button').onclick = () => dialog.close();
   dialog.onclose = () => {
     clearInterval(timer);
+    clearInterval(popupWatch);
     dialog.remove();
     if (dialog.returnValue !== 'done') {
       SG.pendingAdd = null;
@@ -157,7 +174,7 @@ window.openLoginModal = async function (token) {
     note.textContent = 'Login taiyaar ho raha hai…';
     const config = await api('phone.config');
     if (!dialog.open) return;
-    start.textContent = 'Retry';
+    buttonLabel.textContent = 'Retry';
     if (config.error) {
       start.disabled = false;
       note.textContent = config.error.message;
@@ -180,9 +197,12 @@ window.openLoginModal = async function (token) {
     url.searchParams.set('client_id', config.data.clientId);
     url.searchParams.set('redirect_url', location.origin + '/phone-callback');
     authUrl = url.href;
-    start.textContent = 'Mobile OTP se login karein';
-    note.textContent =
-      'Button dabane par verification window khulegi. Wahan mobile number aur SMS ka OTP daalein. Verify hote hi yeh page apne aap login ho jayega.';
+    provider.hidden = false;
+    showPhonePrompt();
+  }
+  function showPhonePrompt() {
+    buttonLabel.textContent = 'Sign in With Phone';
+    note.textContent = 'Verify your number with an SMS OTP in the Phone.Email window.';
   }
   async function verify(values) {
     start.hidden = true;
@@ -254,7 +274,13 @@ window.openLoginModal = async function (token) {
         'Verification window block ho gayi. Browser mein is site ke liye pop-ups allow karein (ya Chrome mein site kholein) aur button dobara dabayein.';
       return;
     }
-    start.textContent = 'Verification window dekhein';
+    buttonLabel.textContent = 'Return to verification';
+    clearInterval(popupWatch);
+    popupWatch = setInterval(() => {
+      if (popup && !popup.closed) return;
+      clearInterval(popupWatch);
+      showPhonePrompt();
+    }, 1000);
     note.textContent =
       'Khuli hui window mein mobile number aur sabse naya OTP daalein. Verify hote hi yeh page apne aap login ho jayega. Is page ko band na karein.';
   };
