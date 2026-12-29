@@ -20,6 +20,16 @@ test('Satyam database, active-shop statement, COD pickup, payments and logout', 
     PHONE_EMAIL_CLIENT_ID: 'fixture',
   };
   t.mock.method(globalThis, 'fetch', async (url, request) => {
+    if (url.startsWith('https://verify.twilio.com/')) {
+      const code = request.body.get('Code');
+      assert.equal(request.body.get('To'), '+91' + phone);
+      assert.equal(url.split('/').pop(), code ? 'VerificationCheck' : 'Verifications');
+      if (code === '111111') return Response.json({ code: 20404 }, { status: 404 });
+      return Response.json({
+        to: '+91' + phone, service_sid: env.TWILIO_VERIFY_SERVICE_SID, sid: 'VE' + 'a'.repeat(32),
+        status: code === '012345' ? 'approved' : 'pending',
+      });
+    }
     assert.equal(url, 'https://eapi.phone.email/getuser');
     // The Cloudflare runtime throws on redirect:'error' without a compatibility flag.
     assert.equal(request.redirect, 'manual');
@@ -66,6 +76,24 @@ test('Satyam database, active-shop statement, COD pickup, payments and logout', 
   await user('verify', { values: { token: 'national' } });
   assert.equal((await user('session')).shop, null);
   await assert.rejects(user('khata'), /Active shopkeeper/);
+  env.OTP_PROVIDER = 'twilio';
+  await assert.rejects(user('phone.config'), /setup incomplete/);
+  env.TWILIO_ACCOUNT_SID = 'AC' + 'a'.repeat(32);
+  env.TWILIO_VERIFY_SERVICE_SID = 'VA' + 'b'.repeat(32);
+  env.TWILIO_AUTH_TOKEN = 'fixture';
+  const mobile = client();
+  assert.deepEqual(await mobile('phone.config'), { inline: true });
+  await assert.rejects(mobile('otp.send', { values: { phone: '123' } }), /Invalid mobile/);
+  await mobile('otp.send', { values: { phone } });
+  await assert.rejects(mobile('otp.send', { values: { phone } }), /Too many/);
+  const enter = (code) => mobile('verify', { values: { phone, code } });
+  await assert.rejects(enter('000000'), /Galat OTP/);
+  await assert.rejects(enter('111111'), /expire/);
+  assert.equal(await mobile('session'), null);
+  await enter('012345');
+  assert.equal((await mobile('session')).customer.phone, phone);
+  await assert.rejects(enter('012345'), /already been used/);
+  delete env.OTP_PROVIDER;
   const product = (await user('products')).find((p) => p.in_stock);
   const items = [{ id: Number(product.id), qty: 2 }];
   const total = Number(product.price) * 2;

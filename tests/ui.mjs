@@ -112,7 +112,7 @@ test('Login opens the provider in its own window and finishes after the callback
     return { data: null };
   };
   w.fetch = async () => ({ ok: true, headers: new w.Headers({ 'X-Satyam-Callback': 'phone-v3' }) });
-  w.open = (url, name) => (opened.push({ url, name }), { close() {} });
+  w.open = (url, name) => (opened.push({ url, name }), { close() {}, focus() {} });
   w.eval(read('js/auth.js'));
   await w.SGAuth.ready;
 
@@ -121,6 +121,7 @@ test('Login opens the provider in its own window and finishes after the callback
   assert.equal(dialog.querySelector('iframe'), null);
   const start = dialog.querySelector('section > button');
   assert.equal(start.disabled, false);
+  start.click();
   start.click();
   assert.equal(opened.length, 1);
   const url = new URL(opened[0].url);
@@ -136,5 +137,31 @@ test('Login opens the provider in its own window and finishes after the callback
   await w.openLoginModal('tok+en');
   assert.deepEqual(verified, ['tok+en']);
   assert.equal(user.name, 'Raj');
+  assert.equal(d.querySelector('.sg-login'), null);
+
+  user = null;
+  const api = w.api;
+  w.api = async (action, params) => {
+    if (action === 'phone.config') return { data: { inline: true } };
+    if (action === 'otp.send') return { data: { sent: true } };
+    if (action === 'verify' && params.values.code !== '012345') return { error: { message: 'Galat OTP' } };
+    return api(action, params);
+  };
+  await w.openLoginModal();
+  const sms = d.querySelector('.sms');
+  assert.equal(sms.hidden, false);
+  sms.elements.phone.value = '9000000001';
+  const send = () => sms.onsubmit({ preventDefault() {} });
+  await send();
+  assert.equal(sms.elements.code.disabled, false);
+  assert.equal(sms.querySelector('[type=button]').disabled, true);
+  sms.elements.code.value = '000000';
+  await send();
+  assert.equal(user, null);
+  assert.match(d.querySelector('.sg-login p').textContent, /Galat OTP/);
+  sms.elements.code.value = '012345';
+  await send();
+  assert.equal(user.name, 'Raj');
+  assert.equal(opened.length, 1);
   assert.equal(d.querySelector('.sg-login'), null);
 });

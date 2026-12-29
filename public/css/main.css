@@ -816,3 +816,14 @@ body.fest-eid, body.fest-tiranga, body.fest-newyear, body.fest-rakhi {
   .sg-card .pk-qty + .actions button {min-width:0;padding-inline:4px}
   .sg-section {scroll-margin-top:118px}
 }
+
+/* The storefront uses a 1024px layout viewport, so distinguish phones by screen width. */
+@media (pointer:coarse) and (max-device-width:599px) {
+  .sg-products {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sg-card .name,.sg-card .price {font-size:32px}
+  .sg-card .desc,.sg-card .sg-btn {font-size:26px}
+  .sg-card .sg-btn {min-height:82px}
+  .sg-login.khata,.sg-login.khata section,.sg-login.khata input,.sg-login.khata button,.sg-login section p {font-size:36px}
+}
+.sg-login .sms {margin-top:14px}
+.sg-login .sms button[type=button] {padding:10px;color:#104c3c;text-decoration:underline}

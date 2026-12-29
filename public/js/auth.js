@@ -72,14 +72,67 @@ window.openLoginModal = async function (token) {
   dialog.innerHTML = `<header><h3>Satyam Gold</h3><button aria-label="Close">&times;</button></header>
     <section><p role="status">Login taiyaar ho raha hai…</p>
     <button type="button" class="sg-btn sg-btn-primary" disabled>Mobile OTP se login karein</button>
-    <form hidden><label>Aapka naam<input required maxlength="80" autocomplete="name"></label><button class="sg-btn sg-btn-primary">Continue</button></form></section>`;
+    <form hidden class="profile"><label>Aapka naam<input required maxlength="80" autocomplete="name"></label><button class="sg-btn sg-btn-primary">Continue</button></form>
+    <form hidden class="sms">
+      <label>Mobile number (+91)<input name="phone" type="tel" autocomplete="tel-national" required pattern="[6-9][0-9]{9}" maxlength="10"></label>
+      <label hidden>SMS OTP<input name="code" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9]{6}" maxlength="6" disabled></label>
+      <button class="sg-btn sg-btn-primary">OTP bhejein</button>
+      <button type="button" hidden>OTP dobara bhejein</button>
+      <button type="button" hidden>Number badlein</button>
+    </form></section>`;
   const note = dialog.querySelector('p'),
     form = dialog.querySelector('form'),
     start = dialog.querySelector('section > button');
+  const sms = dialog.querySelector('.sms');
+  const { phone, code } = sms.elements;
+  const [submit, resend, edit] = sms.querySelectorAll('button');
+  let timer, retryAt = 0;
+  function countdown() {
+    const left = Math.ceil((retryAt - Date.now()) / 1000);
+    resend.disabled = left > 0 || submit.disabled;
+    resend.textContent = left > 0 ? `OTP dobara bhejein (${left}s)` : 'OTP dobara bhejein';
+    if (left <= 0) clearInterval(timer);
+  }
+  function smsStep(sent) {
+    phone.readOnly = sent;
+    code.disabled = code.parentElement.hidden = resend.hidden = edit.hidden = !sent;
+    code.value = '';
+    submit.textContent = sent ? 'OTP verify karein' : 'OTP bhejein';
+    note.textContent = sent ? 'SMS ka 6 digit OTP daalein.' : 'Apna 10 digit mobile number daalein.';
+    (sent ? code : phone).focus();
+  }
+  edit.onclick = () => smsStep(false);
+  resend.onclick = () => sendOrCheck(false);
+  sms.onsubmit = (event) => {
+    event.preventDefault();
+    return sendOrCheck(!code.disabled);
+  };
+  async function sendOrCheck(checkCode) {
+    if (submit.disabled) return;
+    submit.disabled = edit.disabled = resend.disabled = phone.disabled = true;
+    code.readOnly = true;
+    if (checkCode) {
+      await verify({ phone: phone.value, code: code.value });
+    } else {
+      note.textContent = 'OTP bhej rahe hain…';
+      const { error } = await api('otp.send', { values: { phone: phone.value } });
+      if (!dialog.open) return;
+      if (error) note.textContent = error.message;
+      else {
+        smsStep(true);
+        retryAt = Date.now() + 60000;
+        clearInterval(timer);
+        timer = setInterval(countdown, 1000);
+      }
+    }
+    submit.disabled = edit.disabled = phone.disabled = code.readOnly = false;
+    countdown();
+  }
   let authUrl = null,
     popup = null;
   dialog.querySelector('header button').onclick = () => dialog.close();
   dialog.onclose = () => {
+    clearInterval(timer);
     dialog.remove();
     if (dialog.returnValue !== 'done') {
       SG.pendingAdd = null;
@@ -102,17 +155,22 @@ window.openLoginModal = async function (token) {
   async function prepare() {
     start.disabled = true;
     note.textContent = 'Login taiyaar ho raha hai…';
-    const [config, callback] = await Promise.all([
-      api('phone.config'),
-      fetch('/phone-callback', { cache: 'no-store', redirect: 'error' }).catch(() => null),
-    ]);
+    const config = await api('phone.config');
     if (!dialog.open) return;
-    start.disabled = false;
     start.textContent = 'Retry';
     if (config.error) {
+      start.disabled = false;
       note.textContent = config.error.message;
       return;
     }
+    if (config.data.inline) {
+      start.hidden = true;
+      sms.hidden = false;
+      return smsStep(false);
+    }
+    const callback = await fetch('/phone-callback', { cache: 'no-store', redirect: 'error' }).catch(() => null);
+    if (!dialog.open) return;
+    start.disabled = false;
     if (!callback?.ok || callback.headers.get('X-Satyam-Callback') !== 'phone-v3') {
       note.textContent =
         'Login callback unavailable. Store admin: Cloudflare domain aur latest deployment check karein.';
@@ -126,10 +184,10 @@ window.openLoginModal = async function (token) {
     note.textContent =
       'Button dabane par verification window khulegi. Wahan mobile number aur SMS ka OTP daalein. Verify hote hi yeh page apne aap login ho jayega.';
   }
-  async function verify(value) {
+  async function verify(values) {
     start.hidden = true;
     note.textContent = 'Mobile verify ho raha hai…';
-    let { data, error } = await api('verify', { values: { token: value } });
+    let { data, error } = await api('verify', { values });
     // Confirm that the browser accepted the HttpOnly cookie before showing a logged-in account.
     if (!error) {
       const session = await api('session');
@@ -141,11 +199,19 @@ window.openLoginModal = async function (token) {
     }
     if (!dialog.open) return SGAuth.refreshCustomer();
     if (error) {
+      if (!sms.hidden) {
+        code.value = '';
+        note.textContent = error.message;
+        code.focus();
+        return;
+      }
       start.hidden = false;
       await prepare();
       if (dialog.open) note.textContent = error.message + ' Dobara login karein.';
       return;
     }
+    sms.hidden = true;
+    code.value = '';
     if (data.customer.name) return finish(data);
     note.textContent = 'Mobile verified';
     form.hidden = false;
@@ -161,6 +227,11 @@ window.openLoginModal = async function (token) {
   // window.open must run directly inside the tap, otherwise mobile browsers block it.
   start.onclick = () => {
     if (!authUrl) return prepare();
+    // A second tap must not reload the active OTP challenge.
+    if (popup && !popup.closed) {
+      popup.focus();
+      return;
+    }
     if (
       !loginStore.set(LOGIN_RESUME, {
         path: location.pathname + location.search + location.hash,
@@ -183,11 +254,11 @@ window.openLoginModal = async function (token) {
         'Verification window block ho gayi. Browser mein is site ke liye pop-ups allow karein (ya Chrome mein site kholein) aur button dobara dabayein.';
       return;
     }
-    start.textContent = 'Verification window dobara kholein';
+    start.textContent = 'Verification window dekhein';
     note.textContent =
       'Khuli hui window mein mobile number aur sabse naya OTP daalein. Verify hote hi yeh page apne aap login ho jayega. Is page ko band na karein.';
   };
-  if (token) await verify(token);
+  if (token) await verify({ token });
   else await prepare();
 };
 

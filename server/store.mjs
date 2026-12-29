@@ -9,6 +9,38 @@ const settings =
     ' ',
   );
 
+function inlineLogin(env) {
+  if (env.OTP_PROVIDER !== 'twilio') return false;
+  check(/^AC[a-f0-9]{32}$/i.test(env.TWILIO_ACCOUNT_SID) && env.TWILIO_AUTH_TOKEN &&
+    /^VA[a-f0-9]{32}$/i.test(env.TWILIO_VERIFY_SERVICE_SID), 'SMS login setup incomplete.', 503);
+  return true;
+}
+
+async function smsRequest(env, phone, code) {
+  const to = '+91' + phone;
+  const endpoint = code ? 'VerificationCheck' : 'Verifications';
+  const url = `https://verify.twilio.com/v2/Services/${env.TWILIO_VERIFY_SERVICE_SID}/${endpoint}`;
+  let response, result;
+  try {
+    response = await fetch(url, {
+      method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(12000),
+      headers: { Authorization: 'Basic ' + btoa(env.TWILIO_ACCOUNT_SID + ':' + env.TWILIO_AUTH_TOKEN) },
+      body: new URLSearchParams(code ? { To: to, Code: code } : { To: to, Channel: 'sms' }),
+    });
+    result = await response.json();
+  } catch {
+    throw new AppError('SMS service unavailable. Please retry.', 502);
+  }
+  check(response.status !== 429, 'Too many attempts. Please wait.', 429);
+  if (code && response.status === 404 && result?.code === 20404)
+    throw new AppError('OTP expire ho gaya ya use ho chuka hai. Naya OTP mangayein.');
+  check(response.ok && result?.to === to && result.service_sid === env.TWILIO_VERIFY_SERVICE_SID &&
+    /^VE[a-f0-9]{32}$/i.test(result.sid), 'SMS service unavailable. Please retry.', 502);
+  if (code) check(result.status === 'approved', 'Galat OTP. SMS mein aaya code dobara daalein.');
+  else check(result.status === 'pending', 'SMS could not be sent.', 502);
+  return result.sid;
+}
+
 function clientId(env) {
   // Numeric client IDs exceed Number.MAX_SAFE_INTEGER. Never coerce them to numbers.
   const id = typeof env.PHONE_EMAIL_CLIENT_ID === 'string' && env.PHONE_EMAIL_CLIENT_ID.trim();
@@ -187,19 +219,38 @@ export async function store(db, input, env, headers, out) {
       return true;
     }
     case 'phone.config': {
-      const id = clientId(env);
+
       const ready = await one(`select to_regclass('public.phone_login_used') is not null as installed`);
       check(ready.installed, 'Store login setup incomplete. Ask the admin to run upgrade_login.sql.', 503);
-      return { clientId: id };
+      return inlineLogin(env) ? { inline: true } : { clientId: clientId(env) };
+    }
+    case 'otp.send': {
+      check(inlineLogin(env), 'SMS login unavailable.', 503);
+      check(typeof v.phone === 'string' && /^[6-9]\d{9}$/.test(v.phone), 'Invalid mobile number');
+      await limit('sms-ip:' + ip, 8);
+      await limit('sms-cooldown:' + v.phone, 1, 60);
+      await limit('sms-number:' + v.phone, 5, 3600);
+      await smsRequest(env, v.phone);
+      return { sent: true };
     }
     case 'verify': {
       await limit('verify' + ip, 20);
-      const phone = await verifiedPhone(env, v.token);
+      let phone, receipt;
+      if (inlineLogin(env)) {
+        check(typeof v.phone === 'string' && /^[6-9]\d{9}$/.test(v.phone), 'Invalid mobile number');
+        check(typeof v.code === 'string' && /^\d{6}$/.test(v.code), '6 digit OTP daalein.');
+        await limit('sms-check:' + v.phone, 6);
+        phone = v.phone;
+        receipt = 'twilio:' + await smsRequest(env, phone, v.code);
+      } else {
+        phone = await verifiedPhone(env, v.token);
+        receipt = v.token;
+      }
       // Persist the single-use receipt and session together or roll both back.
       return transaction(async () => {
         const used = await db.query(
           'insert into phone_login_used(digest) values($1) on conflict do nothing',
-          [hash(v.token).toString('hex')],
+          [hash(receipt).toString('hex')],
         );
         check(
           (used.rowCount ?? used.affectedRows) === 1,
