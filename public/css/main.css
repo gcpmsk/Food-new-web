@@ -790,7 +790,6 @@ body.fest-eid, body.fest-tiranga, body.fest-newyear, body.fest-rakhi {
   .sg-header-inner {padding:14px 10px;gap:6px}
   .sg-nav a,.sg-nav button {font-size:17px;padding:14px 9px}
   .sg-nav .icon-btn {padding:12px}
-  .sg-products {grid-template-columns:repeat(3,minmax(0,1fr))}
   .sg-card .name,.sg-card .price {font-size:23px}
   .sg-card .desc,.sg-card .sg-btn {font-size:16px}
   .sg-card .sg-btn {min-height:54px}
@@ -811,9 +810,11 @@ body.fest-eid, body.fest-tiranga, body.fest-newyear, body.fest-rakhi {
   .sg-section {scroll-margin-top:118px}
 }
 
-/* The storefront uses a 1024px layout viewport, so distinguish phones by screen width. */
-@media (pointer:coarse) and (max-device-width:599px) {
+/* Keep the PC-style navigation and two cards per row on phones and tablets. */
+@media (pointer:coarse) and (max-width:1366px) {
   .sg-products {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (pointer:coarse) and (max-device-width:599px) {
   .sg-card .name,.sg-card .price {font-size:32px}
   .sg-card .desc,.sg-card .sg-btn {font-size:26px}
   .sg-card .sg-btn {min-height:82px}

@@ -5,7 +5,7 @@ import { AppError, check, text } from './validation.mjs';
 const hash = (s) => createHash('sha256').update(s).digest();
 const active = "status in ('Pending','Accepted','Packed')";
 const settings =
-  `site_name site_logo hero_tagline footer_tagline footer_text phone_number whatsapp_number email_address business_address gstin favicon_url legal_entity map_embed_url facebook_url instagram_url youtube_url whatsapp_chat_url festival_mode festival_message show_made_with made_with_text primary_color`.split(
+  `site_name brand_logo hero_tagline footer_tagline footer_text phone_number whatsapp_number email_address business_address gstin brand_icon legal_entity map_embed_url facebook_url instagram_url youtube_url whatsapp_chat_url festival_mode festival_message show_made_with made_with_text primary_color`.split(
     ' ',
   );
 

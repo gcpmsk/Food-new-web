@@ -508,10 +508,12 @@ async function loadSettings() {
   const { data } = await api('settings');
   const map = {};
   (data || []).forEach(r => map[r.setting_key] = r.setting_value);
+  map.brand_logo ||= '/logo.png?v=4';
+  map.brand_icon ||= '/icon-512.png?v=4';
   const v = (id, val) => { const el = document.getElementById(id); if (el) el.value = val ?? ''; };
 
   v('setSiteName', map.site_name);
-  v('setLogo', map.site_logo);
+  v('setLogo', map.brand_logo);
   v('setHeroTag', map.hero_tagline);
   v('setFooterTag', map.footer_tagline);
   v('setFooter', map.footer_text);
@@ -520,10 +522,10 @@ async function loadSettings() {
   v('setEmail', map.email_address);
   v('setAddr', map.business_address);
   v('setGSTIN', (map.gstin || '').trim() || '10DWFPD7233G1Z1');
-  v('setFavicon', map.favicon_url || 'https://res.cloudinary.com/diqgc11ir/image/upload/v1797949549/Gemini_Generated_Image_8b08f173ffa8790c_wcwtvc.png');
+  v('setFavicon', map.brand_icon);
 
   const fp = document.getElementById('faviconPreview');
-  if (fp) fp.innerHTML = (map.favicon_url || 'https://res.cloudinary.com/diqgc11ir/image/upload/v1797949549/Gemini_Generated_Image_8b08f173ffa8790c_wcwtvc.png') ? `<img src="${map.favicon_url || 'https://res.cloudinary.com/diqgc11ir/image/upload/v1797949549/Gemini_Generated_Image_8b08f173ffa8790c_wcwtvc.png'}" style="height:32px;width:32px;border:1px solid #e5e7eb;padding:2px;border-radius:6px">` : '';
+  if (fp) fp.innerHTML = `<img src="${map.brand_icon}" style="height:32px;width:32px;border:1px solid #e5e7eb;padding:2px;border-radius:6px">`;
   v('setLegal', map.legal_entity);
   v('setMap', map.map_embed_url);
   v('setFB', map.facebook_url);
@@ -535,8 +537,8 @@ async function loadSettings() {
   v('setShowMadeWith', map.show_made_with || 'true');
   v('setMadeWith', map.made_with_text);
 
-  document.getElementById('logoPreview').innerHTML = map.site_logo
-    ? `<img src="${map.site_logo}" style="height:50px;border:1px solid #e5e7eb;padding:4px;border-radius:6px">`
+  document.getElementById('logoPreview').innerHTML = map.brand_logo
+    ? `<img src="${map.brand_logo}" style="height:50px;border:1px solid #e5e7eb;padding:4px;border-radius:6px">`
     : '';
 }
 
@@ -564,7 +566,7 @@ window.saveSettings = async function () {
   const g = id => (document.getElementById(id)?.value ?? '');
   const updates = {
     site_name: g('setSiteName'),
-    site_logo: g('setLogo'),
+    brand_logo: g('setLogo'),
     hero_tagline: g('setHeroTag'),
     footer_tagline: g('setFooterTag'),
     footer_text: g('setFooter'),
@@ -573,7 +575,7 @@ window.saveSettings = async function () {
     email_address: g('setEmail'),
     business_address: g('setAddr'),
     gstin: g('setGSTIN').trim() || '10DWFPD7233G1Z1',
-    favicon_url: g('setFavicon').trim(),
+    brand_icon: g('setFavicon').trim(),
     legal_entity: g('setLegal'),
     map_embed_url: g('setMap'),
     facebook_url: g('setFB'),
@@ -632,6 +634,6 @@ window.recordPayment = async function(id) {
 };
 
 api('settings').then(({data})=>{
-  const logo=data?.find(row=>row.setting_key==='site_logo')?.setting_value;
+  const logo=data?.find(row=>row.setting_key==='brand_logo')?.setting_value;
   if(logo) document.querySelectorAll('.login-logo,.logo img').forEach(img=>img.src=logo);
 });

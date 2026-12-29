@@ -4,11 +4,11 @@ export async function onRequest({ env, request, waitUntil }) {
     connectionString: env.HYPERDRIVE.connectionString,
     connectionTimeoutMillis: 4000,
   });
-  const fallback = new URL('/icon-512.png', request.url);
+  const fallback = new URL('/icon-512.png?v=4', request.url);
   try {
     await db.connect();
     const { rows } = await db.query(
-      "select setting_value from site_settings where setting_key='favicon_url'",
+      "select setting_value from site_settings where setting_key='brand_icon'",
     );
     const value = rows[0]?.setting_value || '';
     if (value.startsWith('data:image/png;base64,')) {

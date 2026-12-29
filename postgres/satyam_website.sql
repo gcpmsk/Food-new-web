@@ -164,7 +164,7 @@ CREATE INDEX IF NOT EXISTS idx_orders_route_status ON orders(route_id, status);
 -- Default Site Settings
 INSERT INTO site_settings (setting_key, setting_value) VALUES
   ('site_name', 'Satyam Gold'),
-  ('site_logo', 'https://base44.app/api/apps/68a375197577ce82d3f4980e/files/04925dbc9_100012467.png'),
+  ('brand_logo', '/logo.png?v=4'),
   ('hero_tagline', 'Pure & Tasty Premium Quality Food Products'),
   ('footer_tagline', 'Pure & tasty premium quality food products, delivered fresh.'),
   ('primary_color', '#F97316'),
@@ -172,7 +172,7 @@ INSERT INTO site_settings (setting_key, setting_value) VALUES
   ('whatsapp_number', '8252487551'),
   ('email_address', 'info.satyamgold@gmail.com'),
   ('gstin', '10DWFPD7233G1Z1'),
-  ('favicon_url', 'https://res.cloudinary.com/diqgc11ir/image/upload/v1797949549/Gemini_Generated_Image_8b08f173ffa8790c_wcwtvc.png'),
+  ('brand_icon', '/icon-512.png?v=4'),
   ('business_address', 'Bidyadhar, Khagaria, Bihar - 851204'),
   ('legal_entity', 'Satyam Gold is a brand owned and operated by Satyam Food Product'),
   ('facebook_url', 'https://facebook.com'),

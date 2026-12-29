@@ -94,9 +94,9 @@ window.openLoginModal = async function (token) {
   const logo = dialog.querySelector('.login-logo');
   logo.onerror = () => {
     logo.onerror = null;
-    logo.src = '/logo.png';
+    logo.src = '/logo.png?v=4';
   };
-  logo.src = document.querySelector('.sg-logo img')?.src || '/logo.png';
+  logo.src = document.querySelector('.sg-logo img')?.src || '/logo.png?v=4';
   const provider = dialog.querySelector('.login-provider');
   const buttonLabel = start.querySelector('span');
   const sms = dialog.querySelector('.sms');

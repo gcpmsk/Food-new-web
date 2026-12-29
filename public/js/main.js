@@ -17,7 +17,7 @@ async function renderHeader() {
   header.innerHTML = `
     <div class="sg-header-inner">
       <a href="/" class="sg-logo">
-        ${settings.site_logo ? `<img src="${settings.site_logo}" alt="${settings.site_name || 'Satyam Gold'}">` : ''}
+        <img src="${settings.brand_logo || '/logo.png?v=4'}" alt="${settings.site_name || 'Satyam Gold'}">
         <span class="name">${settings.site_name || 'Satyam Gold'}</span>
       </a>
       <nav class="sg-nav">
@@ -151,7 +151,7 @@ async function renderFooter() {
     <div class="sg-footer-inner">
       <div class="brand-block">
         <div class="logo-row">
-          ${settings.site_logo ? `<img src="${settings.site_logo}" alt="logo">` : ''}
+          <img src="${settings.brand_logo || '/logo.png?v=4'}" alt="logo">
           <span class="nm">${settings.site_name || 'Satyam Gold'}</span>
         </div>
         <p>${settings.legal_entity || 'Satyam Gold is a brand owned and operated by Satyam Food Product'}.</p>
