@@ -37,16 +37,18 @@ window.openLoginModal = async function () {
   dialog.className = 'khata sg-login';
   dialog.setAttribute('aria-label', 'Satyam Gold login');
   dialog.innerHTML = `<header><h3>Satyam Gold</h3><button aria-label="Close">&times;</button></header>
-    <section><p role="status">Phone.Email verification load ho raha hai…</p>
-    <iframe title="Phone.Email OTP verification" hidden sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="origin"></iframe>
-    <button type="button" class="sg-btn sg-btn-outline">Retry verification</button>
+    <section><p role="status">Phone.Email verification popup khul raha hai…</p>
+    <button type="button" class="sg-btn sg-btn-primary">Sign in with Phone (OTP)</button>
     <form hidden><label>Aapka naam<input required maxlength="80" autocomplete="name"></label><button class="sg-btn sg-btn-primary">Continue</button></form></section>`;
-  const frame = dialog.querySelector('iframe'),
-    note = dialog.querySelector('p'),
+  const note = dialog.querySelector('p'),
     form = dialog.querySelector('form'),
     retry = dialog.querySelector('section button');
   let busy = false;
-  dialog.querySelector('header button').onclick = () => dialog.close();
+  let popup = null;
+  dialog.querySelector('header button').onclick = () => {
+    try { popup?.close(); } catch {}
+    dialog.close();
+  };
   dialog.onclose = () => {
     removeEventListener('message', receive);
     dialog.remove();
@@ -65,13 +67,12 @@ window.openLoginModal = async function () {
       !dialog.open ||
       busy ||
       e.origin !== location.origin ||
-      e.source !== frame.contentWindow ||
       e.data?.type !== 'sg-phone'
     )
       return;
     busy = true;
     retry.disabled = true;
-    frame.hidden = true;
+    try { popup?.close(); } catch {}
     note.textContent = 'Mobile verify ho raha hai…';
     const { data, error } = await api('verify', { values: { token: e.data.token } });
     if (!dialog.open) return SGAuth.refreshCustomer();
@@ -104,10 +105,12 @@ window.openLoginModal = async function () {
     const url = new URL('https://www.phone.email/auth/log-in');
     url.searchParams.set('client_id', data.clientId);
     url.searchParams.set('redirect_url', location.origin + '/phone-callback');
-    note.textContent =
-      'Mobile aur OTP neeche verify karein. Form na khule to Retry karein ya store se sampark karein.';
-    frame.hidden = false;
-    frame.src = url.href;
+    popup = window.open(url.href, 'sgPhoneAuth', 'width=500,height=650,noopener=no');
+    if (!popup) {
+      note.textContent = 'Popup block ho gaya hai. Browser mein popups allow karein aur dobara click karein.';
+    } else {
+      note.textContent = 'Nayi window mein mobile aur OTP verify karein…';
+    }
   };
   addEventListener('message', receive);
   retry.click();
